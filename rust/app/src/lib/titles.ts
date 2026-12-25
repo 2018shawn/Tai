@@ -5,17 +5,14 @@ import type { Router } from "vue-router";
 import { t } from "../i18n";
 import { api } from "./api";
 import { legacyDialog } from "./legacy";
-import { modeOpen } from "./mode";
+import { modeOpen, noticeDue } from "./mode";
 import { notice, untold } from "./notice";
 import { fail, onScreen, state, toastAction } from "./store";
 
 export function watchTitleNotice(router: Router) {
   let telling = false;
   watch(
-    () => {
-      const b = state.config?.Behavior;
-      return !!b && !!untold(b).length && onScreen.value && !legacyDialog.busy && !modeOpen.value;
-    },
+    () => noticeDue.value && onScreen.value && !legacyDialog.busy && !modeOpen.value,
     async (due) => {
       if (!due || telling) return;
       telling = true;

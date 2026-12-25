@@ -3,7 +3,7 @@ import { reactive, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { applyCorners } from "./corners";
-import { api, dataGen, isTauri, sortedGen, type BackupStatus, type Category, type Config, type Live, type Status, type TitleRule, type Update, type UpdateJob, type WebCategory } from "./api";
+import { api, dataGen, isTauri, type BackupStatus, type Category, type Config, type Live, type Status, type TitleRule, type Update, type UpdateJob, type WebCategory } from "./api";
 import { backupWarning } from "./backup";
 import { errText } from "./err";
 import { logError } from "./errlog";
@@ -89,8 +89,10 @@ export async function loadSiteAppCats() {
 export async function loadWindowRules() {
   state.windowRules = await api.windowRules();
 }
+/** What belongs to an app category besides apps; nothing in 1.x 风格. */
+const loadShares = () => Promise.all([loadSiteAppCats(), loadWindowRules()]);
 export async function loadCategories() {
-  [state.categories, state.webCategories] = await Promise.all([api.categories(), api.webCategories(), loadSiteAppCats(), loadWindowRules()]);
+  [state.categories, state.webCategories] = await Promise.all([api.categories(), api.webCategories(), state.config?.General.UiMode === "simple" ? null : loadShares()]);
   // Deleting a category also deletes its reminders: pick that up, or the next save would bring them back.
   if (state.config?.Reminders.length) state.config = await api.config();
 }
@@ -107,6 +109,11 @@ export function webCategoryOf(id: number): { name: string; color: string; iconFi
 export async function saveConfig(c: Config) {
   const before = state.config;
   await api.saveConfig(c);
+  // 1.x 风格 starts the day at midnight and counts an app for its own category only: known before its pages come, or those of 完整.
+  if (c.General.UiMode !== before?.General.UiMode) {
+    await loadDayStart();
+    if (c.General.UiMode !== "simple") await loadShares();
+  }
   const saved: Config = JSON.parse(JSON.stringify(c));
   // `c` can be older than the notice about what is recorded; the shell keeps it as well.
   if (before?.Behavior.IsTitleNoticeShown) saved.Behavior.IsTitleNoticeShown = true;
@@ -143,6 +150,16 @@ export async function setDayStart(hour: number) {
   } catch (e) {
     fail(e);
   }
+}
+
+async function loadDayStart() {
+  try {
+    dayStart.value = await api.dayStart();
+  } catch (e) {
+    logError("day start", e);
+  }
+  refreshDay();
+  dataGen.value++;
 }
 
 /** Speak the language the shell has settled on. */
@@ -246,7 +263,7 @@ async function loadStatus() {
 function refresh() {
   refreshDay();
   // a new sub-domain joins the category of its main domain while recording
-  if (state.siteAppCats.size) loadSiteAppCats().catch((e) => logError("site categories", e));
+  if (state.siteAppCats.size && state.config?.General.UiMode !== "simple") loadSiteAppCats().catch((e) => logError("site categories", e));
   state.tick++;
 }
 function setPolling(on: boolean) {
@@ -261,6 +278,7 @@ function setPolling(on: boolean) {
 /** At most once a day. */
 let warnedOn = "";
 function warnBackup() {
+  if (state.config?.General.UiMode === "simple") return; // no backups there
   const text = backupWarning(state.backup, state.config);
   const day = ymd(today());
   if (!text || warnedOn === day) return;
@@ -287,14 +305,13 @@ export async function boot() {
   await loadLanguage();
   // Before anything is read. Sent after a merge of apps or an import, also when another page asked for it: this one may
   // have been loaded in the middle of it, and would save the old settings later.
-  await listen<boolean | null>("tai://changed", async (e) => {
+  await listen("tai://changed", async () => {
     try {
       state.config = await api.config();
       await loadCategories();
     } catch (err) {
       logError("changed", err);
     }
-    if (e.payload) sortedGen.value++;
     dataGen.value++;
   });
   state.config = await api.config();

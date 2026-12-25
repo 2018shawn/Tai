@@ -721,6 +721,14 @@ fn from_the_settings() {
         assert_eq!(day_start(), 6);
         shared(0);
         assert_eq!(day_start(), 0);
+        // in 1.x 风格 it starts at midnight
+        let s = shared(5);
+        let mut c = s.config.read().clone();
+        for (mode, hour) in [("simple", 0), ("full", 5), ("", 5), ("simple", 0)] {
+            c.general.ui_mode = mode.into();
+            s.set_config(c.clone());
+            assert_eq!((day_start(), s.config.read().behavior.day_start_hour), (hour, 5), "{mode}");
+        }
     });
 }
 

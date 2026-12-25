@@ -536,6 +536,9 @@ impl Db {
     /// What websites take out of browsers and windows out of other apps in each clock hour of `[lo, hi]`; of each of them
     /// oldest first. Nothing out of an app that is left out of statistics: its time is in no category.
     pub(crate) fn hour_moves(&self, c: &Connection, lo: NaiveDateTime, hi: NaiveDateTime) -> Result<Vec<HourMove>> {
+        if self.is_plain() {
+            return Ok(Vec::new());
+        }
         let mut out = self.site_moves(c, lo, hi)?;
         out.extend(self.window_moves(c, lo, hi)?);
         Ok(out)
@@ -588,6 +591,9 @@ impl Db {
     /// [`Self::hour_moves`] per day, for sums over day rows. A browser gives only to websites and other apps only to
     /// windows, so both can be added up on their own.
     pub(crate) fn day_moves(&self, c: &Connection, start: NaiveDate, end: NaiveDate) -> Result<Vec<DayMove>> {
+        if self.is_plain() {
+            return Ok(Vec::new());
+        }
         let mut out = self.site_day_moves(c, start, end)?;
         out.extend(fold_days(c, &self.window_moves(c, midnight(start), day_end(end))?)?);
         Ok(out)
@@ -1033,6 +1039,18 @@ mod tests {
         assert_eq!(rest(one(10, 11, 5, 4, None)), rest(one(0, 24, 5, 4, None)));
     }
 
+    /// 1.x 风格: the time of a browser stays in its category, and the websites come back with 完整.
+    #[test]
+    fn no_websites_in_the_1x_style() {
+        let db = day();
+        let full = totals(&db);
+        db.set_plain(true);
+        assert_eq!(totals(&db), [(0, 7300), (STUDY, 3000), (DEV, 2600)]);
+        assert_eq!(db.category_hourly(d(5)).unwrap()[10].values, [(0, 2400), (STUDY, 1200)]);
+        db.set_plain(false);
+        assert_eq!(totals(&db), full);
+    }
+
     #[test]
     fn nothing_changes_without_such_a_website() {
         let db = day();
@@ -1228,5 +1246,9 @@ mod tests {
         db.set_app_category_members(&[], &[site(&db, "t.bilibili.com")], 0).unwrap();
         browse(&db, "t.bilibili.com", 5, 12, 60);
         assert_eq!(of("t.bilibili.com"), None);
+        // 1.x 风格 writes nothing about it
+        db.set_plain(true);
+        browse(&db, "live.bilibili.com", 5, 12, 60);
+        assert_eq!(of("live.bilibili.com"), None);
     }
 }

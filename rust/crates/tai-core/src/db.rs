@@ -182,6 +182,8 @@ pub struct Db {
     pub(crate) cleared: Mutex<crate::cleared::Marks>,
     /// See [`Db::set_timeline`].
     pub(crate) timeline: AtomicBool,
+    /// See [`Db::set_plain`].
+    plain: AtomicBool,
     /// What the temporary object `UsageDays` of the connection was made for ([`crate::usage_days`]). Locked after the
     /// connection.
     pub(crate) usage_days: Mutex<crate::usage_days::Built>,
@@ -279,6 +281,7 @@ impl Db {
             names: Default::default(),
             cleared: Default::default(),
             timeline: Default::default(),
+            plain: Default::default(),
             usage_days: Mutex::new(Some((0, 0))),
             sorter: Default::default(),
             sorted: Default::default(),
@@ -320,6 +323,17 @@ impl Db {
     pub(crate) fn web_deleted(&self) {
         self.web_changed();
         self.epoch.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// 1.x 风格 ([`crate::config::Config::active`]): categories work as in 1.x. The time of an app counts for its category
+    /// only, whatever websites and window titles belong elsewhere; a new app is sorted by the folders of a category and by
+    /// nothing else, a new website joins no app category; and an export has the files of 1.x. Nothing stored changes.
+    pub fn set_plain(&self, on: bool) {
+        self.plain.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub(crate) fn is_plain(&self) -> bool {
+        self.plain.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub fn path(&self) -> &Path {

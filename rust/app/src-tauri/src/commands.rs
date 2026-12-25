@@ -81,13 +81,24 @@ pub fn save_config(app: AppHandle, st: State<AppState>, mut config: Config) -> R
     if old.general.is_web_enabled != config.general.is_web_enabled {
         crate::apply_web_server(&app, config.general.is_web_enabled);
     }
-    if old.general.show_tray_icon != config.general.show_tray_icon {
-        crate::tray::set_visible(&app, config.general.show_tray_icon);
+    // The choice of the pages decides about these as well.
+    let (was, now) = (old.active(), config.active());
+    if was.general.show_tray_icon != now.general.show_tray_icon {
+        crate::tray::set_visible(&app, now.general.show_tray_icon);
     }
-    if old.general.zoom_percent() != config.general.zoom_percent() || old.general.is_simple() != config.general.is_simple() {
+    if was.general.zoom_percent() != now.general.zoom_percent() || was.general.is_simple() != now.general.is_simple() {
         crate::zoom::apply(&app);
     }
-    if old.backup != config.backup {
+    if was.general.is_simple() != now.general.is_simple() {
+        if now.general.is_simple() {
+            st.backup.rest();
+        } else {
+            crate::backup::start(app.clone());
+        }
+        crate::live::apply(&app);
+        crate::sync_tray_later(&app);
+    }
+    if was.backup != now.backup {
         st.backup.poke();
     }
     Ok(())

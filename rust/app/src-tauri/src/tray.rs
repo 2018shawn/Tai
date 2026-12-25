@@ -59,11 +59,16 @@ fn refresh_icon(app: &AppHandle) {
     }
 }
 
-/// Today's total (the same as on the overview page) and the pause state. Safe from any thread, never waits.
+/// Today's total (the same as on the overview page; not in 1.x 风格) and the pause state. Safe from any thread, never
+/// waits.
 pub fn refresh_tooltip(app: &AppHandle) {
     let st = app.state::<AppState>();
     let today = usage_today();
-    let total = st.shared.db.total_seconds(today, today).map_err(crate::diagnostics::ipc_err("(tray tooltip)")).ok();
+    let total = if st.shared.active.read().general.is_simple() {
+        None
+    } else {
+        st.shared.db.total_seconds(today, today).map_err(crate::diagnostics::ipc_err("(tray tooltip)")).ok()
+    };
     let text = tray_tooltip(st.shared.is_paused(), total);
     {
         let mut t = st.tray.lock();

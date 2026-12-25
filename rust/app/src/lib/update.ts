@@ -7,8 +7,7 @@ import { t } from "../i18n";
 import { api, type Update } from "./api";
 import { logError } from "./errlog";
 import { legacyDialog } from "./legacy";
-import { modeOpen } from "./mode";
-import { untold } from "./notice";
+import { modeOpen, noticeDue, simple } from "./mode";
 import { fail, onScreen, state, toast, toastAction, undoToast } from "./store";
 import { menu } from "./ui";
 
@@ -76,7 +75,8 @@ export function watchUpdates() {
   // still take the keys.
   const free = () => onScreen.value && !legacyDialog.busy && !modeOpen.value && !openDialogs.length && !openPopovers.size && !menu.value && !updateReq.value;
   // Without notes it is what an older Tai has found: they come with the next check.
-  const unread = () => !!updateNews.value?.notes && !updateNews.value.told;
+  // 1.x 风格 only shows what the user has asked for.
+  const unread = () => !simple.value && !!updateNews.value?.notes && !updateNews.value.told;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** The bar about the downloaded version was there. */
   let offered = false;
@@ -116,12 +116,8 @@ export function watchUpdates() {
 
   let asked = false;
   watch(
-    () => {
-      const c = state.config;
-      if (!c || c.General.CheckUpdateOnStart) return false;
-      // The notice about what is recorded comes first; the shell then keeps this question for the next start.
-      return !untold(c.Behavior).length && !undoToast.value && free();
-    },
+    // The notice about what is recorded comes first; the shell then keeps this question for the next start.
+    () => !!state.config && !simple.value && !state.config.General.CheckUpdateOnStart && !noticeDue.value && !undoToast.value && free(),
     async (due) => {
       if (!due || asked) return;
       asked = true;

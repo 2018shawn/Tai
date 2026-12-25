@@ -195,7 +195,7 @@ fn build(app: &AppHandle, at: Option<PhysicalPosition<i32>>) -> anyhow::Result<W
     GIVEN_UP.store(false, Ordering::Relaxed);
     crate::PAGE_SHOWN.store(true, Ordering::Relaxed);
     let st = app.state::<AppState>();
-    if st.shared.config.read().general.zoom_percent() != 100 {
+    if st.shared.active.read().general.zoom_percent() != 100 {
         crate::zoom::apply(app);
     }
     let g = *st.geometry.lock();

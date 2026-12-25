@@ -40,7 +40,7 @@ use tai_core::webserver::WebServer;
 use tai_core::config::{Live, LivePatch};
 use tai_core::{diag, Config, Db};
 use tauri::http::{Request, Response, StatusCode};
-use tauri::menu::{CheckMenuItem, Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem};
 use tauri::Wry;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
@@ -70,9 +70,10 @@ pub struct AppState {
     pub backup: backup::Job,
 }
 
-/// The entries of the tray menu, which change with the pause state and the language.
+/// The tray menu and its entries, which change with the pause state, the pages and the language.
 #[derive(Clone)]
 pub struct TrayItems {
+    menu: Menu<Wry>,
     open: MenuItem<Wry>,
     pause: MenuItem<Wry>,
     strip: CheckMenuItem<Wry>,
@@ -142,7 +143,26 @@ fn pause_label(paused: bool) -> &'static str {
     tr(if paused { "rs.tray.resume" } else { "rs.tray.pause" })
 }
 
-/// Give the tray menu and the tooltip the texts for the current pause state and language. Safe from any thread.
+/// 1.x 风格 has the two entries of 1.x, and while recording is stopped the one that starts it again.
+fn fit_tray(app: &AppHandle, i: &TrayItems) -> tauri::Result<()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock();
+    let shared = app.state::<AppState>().shared.clone();
+    let all = !shared.config.read().general.is_simple();
+    let entries: [(&str, &dyn IsMenuItem<Wry>, bool); 3] = [("pause", &i.pause, all || shared.is_paused()), ("strip", &i.strip, all), ("panel", &i.panel, all)];
+    let mut at = 1; // after "open"
+    for (id, item, on) in entries {
+        match (i.menu.get(id).is_some(), on) {
+            (false, true) => i.menu.insert(item, at)?,
+            (true, false) => i.menu.remove(item)?,
+            _ => {}
+        }
+        at += usize::from(on);
+    }
+    Ok(())
+}
+
+/// Give the tray menu its entries and the tray the texts for the current pause state and language. Safe from any thread.
 fn sync_tray(app: &AppHandle) {
     let st = app.state::<AppState>();
     // set_text waits for the main thread, which may want the lock: work on a copy.
@@ -153,17 +173,25 @@ fn sync_tray(app: &AppHandle) {
         let _ = i.strip.set_text(tr("rs.tray.strip"));
         let _ = i.panel.set_text(tr("rs.tray.panel"));
         let _ = i.quit.set_text(tr("rs.tray.quit"));
+        if let Err(e) = fit_tray(app, &i) {
+            log::warn!("tray menu: {e}");
+        }
+        mark_tray(app);
     }
     tray::refresh_tooltip(app);
+}
+
+/// [`sync_tray`] for the main thread: the tooltip reads the database.
+pub fn sync_tray_later(app: &AppHandle) {
+    let h = app.clone();
+    std::thread::spawn(move || sync_tray(&h));
 }
 
 /// Speak the language of the settings from now on. The page asks for it itself (lib/store.ts).
 pub fn apply_language(app: &AppHandle, config: &Config) {
     if tai_core::i18n::set_lang(lang::pick(&config.general.language)) {
         live::restyle();
-        // Off the main thread: the tooltip reads the database.
-        let h = app.clone();
-        std::thread::spawn(move || sync_tray(&h));
+        sync_tray_later(app);
     }
 }
 
@@ -199,7 +227,7 @@ pub fn update_day_start(app: &AppHandle, hour: u32) -> anyhow::Result<u32> {
         let old = st.shared.config.read().clone();
         let mut new = old.clone();
         new.behavior.day_start_hour = hour;
-        let (hour, before) = (new.behavior.day_start(), tai_core::timeutil::day_start());
+        let (hour, before) = (new.active().behavior.day_start(), tai_core::timeutil::day_start());
         st.shared.db.set_day_start(hour)?;
         if let Err(e) = new.save(&st.config_path) {
             st.shared.db.set_day_start(before)?;
@@ -282,7 +310,7 @@ pub fn show_main_window(app: &AppHandle) {
         // Before the window, so it does not open empty; and again after it, in case a resize on the way hid the page.
         set_page_shown(app, true);
         // The window of 1.x was closed for good: it opens again in its own size in the middle of the screen.
-        let size = app.state::<AppState>().shared.config.read().general.opening_size();
+        let size = app.state::<AppState>().shared.active.read().general.opening_size();
         if let Some((width, height)) = size.filter(|_| !w.is_visible().unwrap_or(true)) {
             if w.is_maximized().unwrap_or(false) {
                 let _ = w.unmaximize();
@@ -530,9 +558,9 @@ pub fn run() {
             // Push "data changed" to the UI (throttled by the tracker's write cadence).
             let h2 = handle.clone();
             *shared.on_update.lock() = Some(Box::new(move || {
-                // New apps or websites were sorted: there can be new categories as well. `true`: nobody asked for it now.
+                // New apps or websites were sorted: there can be new categories as well.
                 if h2.state::<AppState>().shared.db.take_sorted() {
-                    let _ = h2.emit(CHANGED_EVENT, true);
+                    let _ = h2.emit(CHANGED_EVENT, ());
                 }
                 let _ = h2.emit("tai://updated", ());
                 tray::refresh_tooltip(&h2);
@@ -553,7 +581,7 @@ pub fn run() {
             let h5 = handle.clone();
             *shared.on_reminder.lock() = Some(Box::new(move |n| notify::show(&h5, n)));
 
-            let cfg = shared.config.read().clone();
+            let cfg = shared.active.read().clone();
             // Before anything is recorded.
             shared.db.set_host(&tai_core::ledger::host_id(&shared.data_dir));
             tai_core::legacy::clean_tmp(&shared.data_dir);
@@ -584,8 +612,10 @@ pub fn run() {
             let strip_i = CheckMenuItem::with_id(app, "strip", tr("rs.tray.strip"), true, cfg.live.strip, None::<&str>)?;
             let panel_i = CheckMenuItem::with_id(app, "panel", tr("rs.tray.panel"), true, cfg.live.panel, None::<&str>)?;
             let quit_i = MenuItem::with_id(app, "quit", tr("rs.tray.quit"), true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open_i, &pause_i, &strip_i, &panel_i, &quit_i])?;
-            *app.state::<AppState>().tray_items.lock() = Some(TrayItems { open: open_i, pause: pause_i, strip: strip_i, panel: panel_i, quit: quit_i });
+            let menu = Menu::with_items(app, &[&open_i, &quit_i])?;
+            let items = TrayItems { menu: menu.clone(), open: open_i, pause: pause_i, strip: strip_i, panel: panel_i, quit: quit_i };
+            fit_tray(&handle, &items)?;
+            *app.state::<AppState>().tray_items.lock() = Some(items);
             TrayIconBuilder::with_id(tray::TRAY_ID)
                 .icon(tray::first_icon(&handle))
                 .tooltip("Tai")

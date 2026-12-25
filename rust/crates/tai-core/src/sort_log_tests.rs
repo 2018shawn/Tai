@@ -381,6 +381,21 @@ fn after_1x_was_used() {
     assert_eq!((apps.map(|a| now(&db, APP, a)), now(&db, SHARE, site)), ([mine, games, 0], 0));
 }
 
+/// 1.x 风格 sets a category like 1.x and writes nothing for the sorting.
+#[test]
+fn by_hand_in_the_1x_style() {
+    let s = sorted();
+    let rows = |db: &Db| ["SortItemModels", "SortNoneModels", "SiteAppCategoryModels"].map(|t| db.conn().query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get::<_, i64>(0)).unwrap());
+    let (before, share) = (rows(&s.db), now(&s.db, SHARE, s.site));
+    s.db.set_plain(true);
+    s.db.set_app_category(&[s.apps[0]], 0).unwrap();
+    s.db.set_site_category(&[s.site], 0).unwrap();
+    assert_eq!((now(&s.db, APP, s.apps[0]), now(&s.db, SITE, s.site)), (0, 0));
+    assert_eq!((rows(&s.db), now(&s.db, SHARE, s.site)), (before, share));
+    s.db.set_plain(false);
+    assert!(!by_tai(&s.db, APP, s.apps[0]));
+}
+
 /// `site_share::inherit` follows the user, not the library.
 #[test]
 fn new_websites_follow_only_the_user() {
