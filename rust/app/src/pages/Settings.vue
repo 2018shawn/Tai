@@ -9,7 +9,7 @@
 // All colours are CSS vars / chart tokens, so a palette roll re-themes the page live.
 // Every change auto-saves (debounced). A header search filters rows across all groups.
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from "vue";
-import { useRoute } from "vue-router";
+import { onBeforeRouteLeave, useRoute } from "vue-router";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { lang, langs, t, tn } from "../i18n";
 import T from "../i18n/T";
@@ -416,6 +416,11 @@ onMounted(async () => {
     }
   }
   jumpToHash();
+});
+// A box takes over what is typed when it is left; `pending` is there one tick later.
+onBeforeRouteLeave(async () => {
+  (document.activeElement as HTMLElement | null)?.blur();
+  await nextTick();
 });
 onBeforeUnmount(() => {
   scroller?.removeEventListener("scroll", onScroll);

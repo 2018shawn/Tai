@@ -4,7 +4,7 @@
 // so no fs plugin or broad permissions are needed.
 // shadcn styling (12-dense-varied §3 density): input + outline buttons row (24px), 20px outline-badge mono chips, a filter box once the list is long
 // (>= 16 entries), regex badges, and a thin composition bar (普通 / 正则 / 无效) coloured from the live palette vars.
-import { computed, nextTick, onBeforeUnmount, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { t, tn } from "../i18n";
@@ -81,7 +81,7 @@ function cancelEdit() {
   editingIdx.value = null;
   draft.value = "";
 }
-/** Commit the draft: replace the edited entry, or append new entries (one per line). Safe to call repeatedly. */
+/** Commit the draft: replace the edited entry, or append new entries (one per line). */
 function commit() {
   const parts = draft.value.split(/[\r\n]+/).map(normOne).filter(Boolean);
   const idx = editingIdx.value;
@@ -105,7 +105,12 @@ function commit() {
   cancelEdit();
   emit("changed");
 }
-defineExpose({ flush: commit });
+/** Take over what is typed but not added yet: the box is left, or the owner saves the list. */
+function flush() {
+  if (editingIdx.value === null && draft.value.split(/[\r\n]+/).every((s) => !s.trim() || list.value.includes(normOne(s)))) draft.value = "";
+  else commit();
+}
+defineExpose({ flush });
 function remove(i: number) {
   if (editingIdx.value !== null) {
     if (editingIdx.value === i) cancelEdit();
@@ -115,11 +120,7 @@ function remove(i: number) {
   emit("changed");
 }
 function edit(i: number) {
-  // 先提交未完成的草稿，避免被覆盖；提交失败（如重复）时保留草稿，不进入编辑态
-  if (draft.value.trim()) {
-    commit();
-    if (draft.value.trim()) return toast(t("ui.list.boxFull"), "error");
-  }
+  flush();
   editingIdx.value = i;
   draft.value = list.value[i];
   nextTick(() => {
@@ -127,7 +128,6 @@ function edit(i: number) {
     inputRef.value?.select();
   });
 }
-onBeforeUnmount(commit);
 
 const readFile = (path: string) => invoke<string>("read_text_file", { path });
 const writeFile = (path: string, content: string) => invoke<void>("write_text_file", { path, content });
@@ -163,8 +163,8 @@ async function exportJson() {
 <template>
   <div class="sl">
     <div class="add">
-      <Input ref="inputRef" v-model="draft" class="inp" size="sm" icon="plus" :placeholder="placeholder" @enter="commit" @escape="cancelEdit" @blur="commit" />
-      <Button size="sm" variant="outline" :disabled="!draft.trim()" @click="commit">{{ editingIdx !== null ? t('common.save') : t('common.add') }}</Button>
+      <Input ref="inputRef" v-model="draft" class="inp" size="sm" icon="plus" :placeholder="placeholder" @enter="commit" @escape="cancelEdit" @blur="flush" />
+      <Button size="sm" variant="outline" :disabled="!draft.trim()" @mousedown.prevent @click="commit">{{ editingIdx !== null ? t('common.save') : t('common.add') }}</Button>
       <template v-if="io">
         <IconButton icon="upload" size="sm" variant="outline" :title="t('ui.list.import')" @click="importJson" />
         <IconButton icon="download" size="sm" variant="outline" :title="t('ui.list.export')" :disabled="!list.length" @click="exportJson" />

@@ -70,7 +70,7 @@ function state(l: Link): { text: string; cls: string } {
         <span v-if="bad" class="err">{{ bad }}</span>
       </template>
       <button v-else type="button" class="nm" :title="t('common.edit')" @click="startEdit">
-        <span class="truncate">{{ link.Name }}</span>
+        <span class="truncate" :class="{ none: !link.Name.trim() }">{{ link.Name.trim() || t("set.links.name") }}</span>
       </button>
     </template>
     <template #control>
@@ -104,6 +104,9 @@ function state(l: Link): { text: string; cls: string } {
   color: var(--foreground);
   cursor: pointer;
   transition: background var(--dur-1);
+}
+.none {
+  color: var(--subtle-foreground);
 }
 .nm:hover {
   background: var(--hover);
