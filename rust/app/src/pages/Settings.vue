@@ -671,8 +671,8 @@ async function checkUpdate() {
     checking.value = false;
   }
 }
-/** Extension install pages (#294 #388): Chrome / Edge = the zip attached to the release, Firefox = the signed community add-on. */
-const EXT_CHROME = "https://github.com/woijfwefw/Tai/releases/latest";
+/** Extension install pages (#294 #388): Chrome / Edge = ours in the Chrome Web Store, Firefox = the signed community add-on. */
+const EXT_CHROME = "https://chromewebstore.google.com/detail/tai-web-time/lojcjfcbehkdeflbmjjannobpongigdn";
 const EXT_FIREFOX = "https://addons.mozilla.org/firefox/addon/tai-sentry/";
 
 // ------------------------------------------------------------------ 清空已忽略应用的记录 (#383)
