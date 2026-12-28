@@ -2766,6 +2766,7 @@
   "sort.note": "Past charts will show the new categories too. You can undo this at any time.",
   "sort.notice": "Notify when sorted",
   "sort.notice.d": "A Windows notification says which category a new app or website went into. Not for adult websites",
+  "sort.notice.sample": "Show a sample",
   "sort.open": "Show list",
   "sort.share": "Count website time in categories",
   "sort.share.d": "Website time counts in the app category of the same name, and no longer in the browser",

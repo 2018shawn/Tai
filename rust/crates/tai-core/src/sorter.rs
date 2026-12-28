@@ -285,7 +285,7 @@ pub(crate) fn name_of(t: &Target) -> &'static str {
     in_lang(t.zh, t.en)
 }
 
-fn in_lang(zh: &'static str, en: &'static str) -> &'static str {
+pub(crate) fn in_lang(zh: &'static str, en: &'static str) -> &'static str {
     if crate::i18n::lang().code() == "zh-CN" { zh } else { en }
 }
 

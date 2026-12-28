@@ -809,6 +809,7 @@ pub fn run() {
             sorting::item_hint,
             notify::take_open,
             notify::notify_blocked,
+            notify::notify_sample,
             sorting::resort_plan,
             sorting::resort_preview,
             sorting::resort_apply,

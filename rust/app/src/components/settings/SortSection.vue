@@ -16,9 +16,13 @@ const told = computed(() => !state.config?.Sorting?.IsSilent);
 /** Windows shows no notifications. */
 const blocked = ref(false);
 async function look() {
-  blocked.value = on.value && told.value && (await api.notifyBlocked().catch(() => false));
+  blocked.value = on.value && (await api.notifyBlocked().catch(() => false));
 }
-watch([on, told], look);
+watch(on, look);
+async function sample() {
+  await look();
+  if (!blocked.value) await api.notifySample().catch(fail);
+}
 // back from the Windows settings
 onMounted(() => {
   void loadBatches();
@@ -44,6 +48,7 @@ watch(dataGen, loadBatches);
     <SettingRow v-if="on" icon="bell" :label="t('sort.notice')" :description="t(blocked ? 'set.remind.blocked' : 'sort.notice.d')" :keywords="t('set.sort.kw')">
       <template #control>
         <Button v-if="blocked" size="sm" @click="api.openPath('ms-settings:notifications').catch(fail)">{{ t("set.remind.openWin") }}</Button>
+        <Button v-else size="sm" variant="ghost" @click="sample">{{ t("sort.notice.sample") }}</Button>
         <Switch :model-value="told" size="sm" @update:model-value="setSortNotice" />
       </template>
     </SettingRow>

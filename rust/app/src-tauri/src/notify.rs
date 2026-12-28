@@ -7,7 +7,10 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use tai_core::reminders::Notice;
 use tai_core::sort_news::{self, SortNews};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, State};
+
+use crate::diagnostics::ipc_err;
+use crate::AppState;
 
 /// The bundle identifier: the installer puts it on the start menu shortcut, so both belong together.
 const APP_ID: &str = "io.github.woijfwefw.tai";
@@ -54,11 +57,13 @@ fn register(app: &AppHandle) {
 /// Show a reminder on a thread of its own: the caller is the tracker or an extension connection.
 pub fn show(app: &AppHandle, n: Notice) {
     let app = app.clone();
-    std::thread::spawn(move || toast(&app, "reminder", &n, None));
+    std::thread::spawn(move || {
+        let _ = toast(&app, "reminder", &n, None);
+    });
 }
 
-/// `path`: the page a click opens.
-fn toast(app: &AppHandle, what: &str, n: &Notice, path: Option<String>) {
+/// `path`: the page a click opens. An error is in the log already.
+fn toast(app: &AppHandle, what: &str, n: &Notice, path: Option<String>) -> Result<(), String> {
     #[cfg(windows)]
     {
         register(app);
@@ -68,12 +73,15 @@ fn toast(app: &AppHandle, what: &str, n: &Notice, path: Option<String>) {
         });
         if let Err(e) = tai_core::win::show_toast(app_id(), &n.title, &n.body, click) {
             log::warn!("{what} notification failed: {e}");
-        } else if tai_core::win::toasts_blocked(app_id()) {
+            return Err(e.to_string());
+        }
+        if tai_core::win::toasts_blocked(app_id()) {
             log::warn!("{what} notification not shown: switched off in the Windows settings");
         }
     }
     #[cfg(not(windows))]
     let _ = (app, what, n, path);
+    Ok(())
 }
 
 /// The page to open, until the window has asked for it: it may have to be made first.
@@ -99,6 +107,16 @@ pub fn take_open() -> Option<String> {
 #[tauri::command(async)]
 pub fn notify_blocked(app: AppHandle) -> bool {
     blocked(&app)
+}
+
+/// Show what the notification for a new website looks like.
+#[tauri::command(async)]
+pub fn notify_sample(app: AppHandle, st: State<AppState>) -> Result<(), String> {
+    let sorting = st.shared.config.read().sorting.clone();
+    match st.shared.db.sample_notice(&sorting).map_err(ipc_err("notify_sample"))? {
+        Some((n, path)) => toast(&app, "sample", &n, Some(path)),
+        None => Ok(()),
+    }
 }
 
 /// Sorted, and not told yet. A thread is there to tell it as long as this is not empty.
@@ -134,7 +152,7 @@ pub fn sorted(app: &AppHandle, news: Vec<SortNews>) {
             return;
         }
         if let Some((n, path)) = sort_news::notice(&all) {
-            toast(&app, "sorting", &n, Some(path));
+            let _ = toast(&app, "sorting", &n, Some(path));
         }
     });
 }

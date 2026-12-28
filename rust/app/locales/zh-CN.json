@@ -2536,6 +2536,7 @@
   "sort.note": "过去的图表也会按分类重新显示，之后随时可以撤销。",
   "sort.notice": "归类后通知",
   "sort.notice.d": "新应用或新网站归到哪个分类，用 Windows 通知告诉你，成人网站除外",
+  "sort.notice.sample": "看示例",
   "sort.open": "查看清单",
   "sort.share": "网站的时间算进分类",
   "sort.share.d": "网站的时间算进同名的应用分类，不再算在浏览器里",

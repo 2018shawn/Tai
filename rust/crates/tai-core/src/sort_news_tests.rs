@@ -126,6 +126,37 @@ fn one_notification_for_all() {
 }
 
 #[test]
+fn a_sample_looks_like_a_real_one() {
+    for (lang, site, category) in [("zh-CN", "www.bilibili.com", "影音阅读"), ("en", "www.youtube.com", "Video, music & books")] {
+        with_lang(lang, || {
+            let (s, told) = shared(sorting(false));
+            let sample = |s: &Shared| s.db.sample_notice(&s.config.read().sorting).unwrap().unwrap();
+            let (n, path) = sample(&s);
+            assert_eq!((n.title, path.as_str()), (format!("{site} → {category}"), "/categories"));
+            assert_eq!(s.db.site_id_by_domain(site).unwrap(), None, "nothing is written");
+            // Every set has a category for it.
+            for set in crate::sorter::options() {
+                let sorting = Sorting { set: set.id.into(), ..Default::default() };
+                assert!(s.db.sample_notice(&sorting).unwrap().is_some(), "{}", set.id);
+            }
+
+            visit(&s, &format!("https://{site}/"), "", 60, AT);
+            s.tell_sorted();
+            let real = notice(&told.lock()[0]).unwrap();
+            let (n, path) = sample(&s);
+            assert_eq!((&n.title, &n.body, &path), (&real.0.title, &real.0.body, &real.1));
+            assert!(path.starts_with("/site/"));
+            // In a category of the user, and in none.
+            s.db.conn().execute("UPDATE WebSiteCategoryModels SET Name='Mine'", []).unwrap();
+            assert_eq!(sample(&s).0.title, format!("{site} → Mine"));
+            s.db.conn().execute("UPDATE WebSiteModels SET CategoryID=0", []).unwrap();
+            let (n, path) = sample(&s);
+            assert_eq!((n.title, path.as_str()), (format!("{site} → {category}"), "/categories"));
+        });
+    }
+}
+
+#[test]
 fn what_an_item_was_used_for() {
     let (s, _) = shared(Config::default());
     let db = &s.db;

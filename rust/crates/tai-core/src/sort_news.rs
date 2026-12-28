@@ -5,11 +5,13 @@ use anyhow::Result;
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 
+use crate::config::Sorting;
 use crate::db::Db;
 use crate::i18n::{tr, trf, trn};
+use crate::library::{target_of, Library};
 use crate::reminders::Notice;
 use crate::sort_log::{self, ItemKind};
-use crate::sorter::looks;
+use crate::sorter::{in_lang, looks, name_of};
 use crate::tracker::Shared;
 use crate::usage_days::usage_sql;
 
@@ -106,6 +108,23 @@ impl Db {
             }
         }
         Ok(out)
+    }
+
+    /// What the notification for a new website looks like, with one everybody knows. A click opens the website when it was
+    /// visited and has a category, else the categories.
+    pub fn sample_notice(&self, sorting: &Sorting) -> Result<Option<(Notice, String)>> {
+        let name = in_lang("www.bilibili.com", "www.youtube.com").to_string();
+        if let Some(id) = self.site_id_by_domain(&name)? {
+            let own = self.news_of(&[Fresh { kind: ItemKind::Site, id, name: name.clone() }])?;
+            if !own.is_empty() {
+                return Ok(notice(&own));
+            }
+        }
+        let lib = Library::load();
+        let targets = lib.targets(&sorting.set, &sorting.own);
+        let Some(target) = lib.site(&name).and_then(|f| target_of(&targets, f.class)) else { return Ok(None) };
+        let sample = notice(&[SortNews { kind: ItemKind::Site, id: 0, name, category: name_of(target).into() }]);
+        Ok(sample.map(|(n, _)| (n, "/categories".into())))
     }
 
     pub fn item_hint(&self, kind: ItemKind, id: i64) -> Result<ItemHint> {

@@ -61,6 +61,9 @@
     " 其它": "names of categories",
     "其它": "names of categories"
   },
+  "crates/tai-core/src/sort_news_tests.rs": {
+    "影音阅读": "the name of a category"
+  },
   "crates/tai-core/src/filter.rs": {
     "安装": "reads program descriptions",
     "卸载": "reads program descriptions",

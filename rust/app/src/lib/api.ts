@@ -1087,6 +1087,8 @@ export const api = {
   setSortNotice: (on: boolean) => call<Sorting>("set_sort_notice", { on }),
   /** Windows shows no notification of Tai. */
   notifyBlocked: () => call<boolean>("notify_blocked"),
+  /** Shows what the notification for a new website looks like. */
+  notifySample: () => call<void>("notify_sample"),
   /** The page a notification was clicked for (`tai://open`). */
   takeOpen: () => call<string | null>("take_open"),
   itemHint: (kind: CatalogKind, id: number) => call<ItemHint>("item_hint", { kind, id }),
