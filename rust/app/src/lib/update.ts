@@ -8,7 +8,7 @@ import { api, type Update } from "./api";
 import { logError } from "./errlog";
 import { legacyDialog } from "./legacy";
 import { modeOpen, noticeDue, simple } from "./mode";
-import { fail, onScreen, state, toast, toastAction, undoToast } from "./store";
+import { closeAction, fail, onScreen, state, toast, toastAction, undoToast } from "./store";
 import { menu } from "./ui";
 
 /** The version the dialog is about, while it is open; `done`: it is the running one, just updated. */
@@ -115,6 +115,8 @@ export function watchUpdates() {
   tellOutcome().catch((e) => logError("update outcome", e));
 
   let asked = false;
+  let question = 0;
+  watch(simple, (on) => on && closeAction(question));
   watch(
     // The notice about what is recorded comes first; the shell then keeps this question for the next start.
     () => !!state.config && !simple.value && !state.config.General.CheckUpdateOnStart && !noticeDue.value && !undoToast.value && free(),
@@ -122,7 +124,7 @@ export function watchUpdates() {
       if (!due || asked) return;
       asked = true;
       try {
-        if (await api.askUpdateCheck()) toastAction(t("update.ask"), t("update.ask.on"), () => turnOn().catch(fail), true);
+        if (await api.askUpdateCheck()) question = toastAction(t("update.ask"), t("update.ask.on"), () => turnOn().catch(fail), true);
       } catch (e) {
         logError("update question", e);
       }

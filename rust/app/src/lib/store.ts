@@ -67,6 +67,11 @@ export function toastUndo(text: string, undo: () => Promise<void>, at?: UndoToas
 /** The same bar with a button of its own; `sticky`: it stays until it is closed. */
 export function toastAction(text: string, label: string, run: UndoToast["undo"], sticky = false) {
   showUndo({ text, label, undo: run, sticky }, sticky ? undefined : 8000);
+  return toastId;
+}
+/** Close that bar, if it is still the one on the screen. */
+export function closeAction(id: number) {
+  if (undoToast.value?.id === id) undoToast.value = null;
 }
 /** Run what the button of the current undo toast does (the toast closes first, errors go to `fail`). */
 export async function runUndo() {
