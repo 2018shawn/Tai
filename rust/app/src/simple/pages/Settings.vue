@@ -5,7 +5,6 @@ import { computed, onMounted, ref, watch } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import { lang, langs, t } from "../../i18n";
 import T from "../../i18n/T";
-import LogoMark from "../../components/LogoMark.vue";
 import { themeName } from "../../components/settings/names";
 import { api, type AppInfo } from "../../lib/api";
 import { openLegacyImport } from "../../lib/legacy";
@@ -16,6 +15,7 @@ import { rangeOf, today, ymd } from "../../lib/time";
 import { checkNow, openUpdate } from "../../lib/update";
 import { accent } from "../color";
 import { useConfig } from "../config";
+import { LOGO } from "../data";
 import { ask, done, wrong } from "../msg";
 import { untilToday } from "../period";
 import Btn from "../ui/Btn.vue";
@@ -197,7 +197,7 @@ const guide = computed(() => `${REPO}/blob/master/${lang.value === "zh-CN" ? "RE
     </div>
 
     <div v-else class="tab about">
-      <LogoMark :size="25" />
+      <img :src="LOGO" width="25" height="25" alt="" />
       <div class="o-row v">
         <span>{{ t("simple.set.version", { v: info?.version ?? "" }) }}</span>
         <Btn v-show="!checking" class="up" icon="SetlockScreen" :width="120" @click="check">{{ t(updating ? "set.update.notes" : "set.update") }}</Btn>

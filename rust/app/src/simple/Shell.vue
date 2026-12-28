@@ -4,12 +4,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch,
 import { useRouter, type RouteLocationNormalizedLoaded } from "vue-router";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { t } from "../i18n";
-import LogoMark from "../components/LogoMark.vue";
 import { api, isTauri } from "../lib/api";
 import { startPath } from "../lib/routes";
 import { fail, onScreen, state } from "../lib/store";
 import { menu } from "../lib/ui";
 import "./one.css";
+import { LOGO } from "./data";
 import Frame from "./Frame.vue";
 import { menuAt, openMenu, type Entry as MenuEntry } from "./msg";
 import Side from "./Side.vue";
@@ -124,7 +124,7 @@ watch(stack, () => nextTick(shut));
   <div class="t1 o-shell" :class="{ max }">
     <header class="bar" data-tauri-drag-region>
       <div class="back" :class="{ on: canBack }"><IcoBtn icon="Back" :size="10" :title="t('simple.back')" :aria-label="t('simple.back')" :tabindex="canBack ? 0 : -1" @click="back" /></div>
-      <LogoMark :size="18" :paused="paused" data-tauri-drag-region @contextmenu.prevent="logoMenu" />
+      <img :src="LOGO" class="logo" :class="{ off: paused }" width="18" height="18" alt="" data-tauri-drag-region @contextmenu.prevent="logoMenu" />
       <span class="tt" data-tauri-drag-region @contextmenu.prevent="logoMenu">Tai<span v-if="paused" class="o-paused"> · {{ t("rec.off") }}</span></span>
       <span class="sp" data-tauri-drag-region />
       <IcoBtn icon="ChromeMinimize" :size="10" :w="46" :h="32" :title="t('top.minimize')" :aria-label="t('top.minimize')" @click="win?.minimize()" />
@@ -182,6 +182,9 @@ watch(stack, () => nextTick(shut));
 .back.on {
   width: 35px;
   transition-duration: 0.1s;
+}
+.logo.off {
+  filter: grayscale(1);
 }
 .tt {
   margin-left: 15px;

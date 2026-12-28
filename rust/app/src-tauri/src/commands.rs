@@ -96,6 +96,7 @@ pub fn save_config(app: AppHandle, st: State<AppState>, mut config: Config) -> R
             crate::backup::start(app.clone());
         }
         crate::live::apply(&app);
+        crate::logo::apply(&app);
         crate::sync_tray_later(&app);
     }
     if was.backup != now.backup {

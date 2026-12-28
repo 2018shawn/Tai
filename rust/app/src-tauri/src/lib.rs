@@ -19,6 +19,7 @@ mod live {
     pub fn restyle() {}
     pub fn quit() {}
 }
+mod logo;
 mod notify;
 mod page;
 mod sorting;
@@ -162,9 +163,12 @@ fn fit_tray(app: &AppHandle, i: &TrayItems) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Give the tray menu its entries and the tray the texts for the current pause state and language. Safe from any thread.
+/// Give the tray the logo of the layout, its menu the entries, and both the texts for the current pause state and
+/// language. Safe from any thread.
 fn sync_tray(app: &AppHandle) {
     let st = app.state::<AppState>();
+    #[cfg(windows)]
+    tray::refresh_icon(app);
     // set_text waits for the main thread, which may want the lock: work on a copy.
     let items = st.tray_items.lock().clone();
     if let Some(i) = items {
@@ -667,6 +671,7 @@ pub fn run() {
             live::apply(&handle);
 
             if let Some(w) = app.get_webview_window("main") {
+                logo::apply(&handle);
                 // Before the size is restored: the minimum applies to it.
                 if cfg.general.zoom_percent() != 100 || cfg.general.is_simple() {
                     zoom::apply(&handle);

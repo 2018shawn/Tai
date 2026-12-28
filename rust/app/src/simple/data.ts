@@ -43,7 +43,8 @@ export function badgesOf(r: Row): Badge[] {
   return l;
 }
 
-export const LOGO = "/logo.png";
+/** The logo of 1.x. */
+export const LOGO = "/logo-1x.png";
 /** Uncategorised time in the column charts: 1.x draws it nearly white. */
 const NO_CATEGORY = "rgb(247 246 242 / 0.898)";
 /** The columns of the categories. 1.x has the apps by descending, the websites by ascending id, and only what was used. */
