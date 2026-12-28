@@ -1,6 +1,6 @@
 {
     "version": "2.10.0",
-    "description": "Tracks how long you use apps and websites on Windows. All data stays on your PC.",
+    "description": "Tracks how long you use apps and websites on Windows. Data is stored on your PC.",
     "homepage": "https://github.com/woijfwefw/Tai",
     "license": "MIT",
     "suggest": {

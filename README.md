@@ -2,7 +2,7 @@
     <p>English | <a href="README.zh-CN.md">简体中文</a></p>
     <img src="rust/app/public/logo.png" alt="Tai" width="96"/>
     <h1>Tai - app and website time tracker for Windows</h1>
-    <p>See how long you use each app and website. Your data stays on your PC.</p>
+    <p>See how long you use each app and website. Your data is stored on your PC.</p>
     <p>Version 2 is rewritten in Rust + Tauri: lighter, faster, with a new interface. It reads the data of 1.x.</p>
     <p>Join the Telegram group: <a href="https://t.me/+ui-Mz3rf_UwzYmEx">https://t.me/+ui-Mz3rf_UwzYmEx</a></p>
 </div>

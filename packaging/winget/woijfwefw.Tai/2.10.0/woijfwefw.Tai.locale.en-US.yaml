@@ -11,7 +11,7 @@ PackageUrl: https://github.com/woijfwefw/Tai
 License: MIT
 LicenseUrl: https://github.com/woijfwefw/Tai/blob/master/LICENSE
 Copyright: Copyright (c) 2022 Plan shit
-ShortDescription: Tracks how long you use apps and websites on Windows. All data stays on your PC.
+ShortDescription: Tracks how long you use apps and websites on Windows. Data is stored on your PC.
 Description: |-
   Tai records how long each app is in the foreground and stops counting while you are away. With the browser extension it also tracks time spent on websites.
   View your time by day, week, month or year, sort apps and websites into categories, and export the data. The interface is available in English and Simplified Chinese.
