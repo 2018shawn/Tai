@@ -7,7 +7,7 @@ import { t as tx, tn } from "../i18n";
 import { displayName } from "../lib/actions";
 import { api, type App, type AppMerge } from "../lib/api";
 import { catalogRange, loadCatalog, normText, type CatalogItem } from "../lib/catalog";
-import { mergeReq, sameNamed } from "../lib/mergeApps";
+import { mergeGen, mergeReq, sameNamed } from "../lib/mergeApps";
 import { categoryOf, fail, toast } from "../lib/store";
 import { dur, parseYmd, rangeShort, today } from "../lib/time";
 import AppIcon from "./AppIcon.vue";
@@ -95,6 +95,7 @@ async function merge() {
   busy.value = true;
   try {
     await api.mergeApp(source.id, to.app.id);
+    mergeGen.value++;
     toast(tx("toast.merged", { name: to.name }));
     // The page of the app that is gone. Not `push`: Back would end there.
     if (route.path === `/app/${source.id}`) void router.replace({ path: `/app/${to.app.id}`, query: route.query });

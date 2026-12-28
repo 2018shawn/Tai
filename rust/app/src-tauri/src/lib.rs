@@ -584,6 +584,8 @@ pub fn run() {
             }));
             let h5 = handle.clone();
             *shared.on_reminder.lock() = Some(Box::new(move |n| notify::show(&h5, n)));
+            let h6 = handle.clone();
+            *shared.on_sorted.lock() = Some(Box::new(move |news| notify::sorted(&h6, news)));
 
             let cfg = shared.active.read().clone();
             // Before anything is recorded.
@@ -726,6 +728,7 @@ pub fn run() {
             set_paused,
             commands::get_config,
             commands::save_config,
+            commands::set_overview,
             fonts::list_fonts,
             commands::set_live,
             commands::day_start,
@@ -802,12 +805,22 @@ pub fn run() {
             sorting::sort_hints,
             sorting::sort_apply,
             sorting::set_sorting,
+            sorting::set_sort_notice,
+            sorting::item_hint,
+            notify::take_open,
+            notify::notify_blocked,
             sorting::resort_plan,
             sorting::resort_preview,
             sorting::resort_apply,
             sorting::resort_close,
             sorting::sort_batches,
             sorting::sort_undo,
+            sorting::ai_status,
+            sorting::ai_save_key,
+            sorting::ai_remove_key,
+            sorting::ai_use,
+            sorting::ai_sort,
+            sorting::ai_stop,
             sorting::sorted_by,
             commands::read_text_file,
             commands::write_text_file,
@@ -865,6 +878,7 @@ pub fn run() {
             detail::app_detail,
             detail::site_detail,
             insight_app::app_hour_cells,
+            insight_app::app_cat_cells,
             insight_app::app_times,
             insight_app::background_days,
             insight_app::category_timeline,

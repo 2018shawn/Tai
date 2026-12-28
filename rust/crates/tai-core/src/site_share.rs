@@ -903,6 +903,24 @@ mod tests {
         assert_eq!(hours[16].values, [(0, 1800)], "not a known browser");
     }
 
+    #[test]
+    fn cells_of_apps_add_up_to_the_categories() {
+        let db = day();
+        let cells = db.app_cat_cells(d(4), d(6)).unwrap();
+        for (h, b) in db.category_hourly(d(5)).unwrap().into_iter().enumerate() {
+            let mut sums: BTreeMap<i64, i64> = BTreeMap::new();
+            for c in cells.iter().filter(|c| c.hour == format!("2026-01-05 {h:02}:00")) {
+                *sums.entry(c.cat).or_default() += c.seconds;
+            }
+            assert_eq!(sums, b.values.into_iter().collect(), "{h}");
+        }
+        let of = |name: &str| cells.iter().filter(|c| c.id == app(&db, name)).map(|c| c.seconds).sum::<i64>();
+        assert_eq!((of("chrome"), of("msedge"), of("Code"), of("firefox")), (5500, 3000, 2600, 0), "firefox is ignored");
+        db.set_stats_filter(None);
+        assert_eq!(db.app_cat_cells(d(5), d(5)).unwrap().iter().map(|c| c.seconds).sum::<i64>(), 17_400);
+        assert!(db.app_cat_cells(d(6), d(5)).unwrap().is_empty());
+    }
+
     /// Day and hour rows of 1.x do not always agree.
     #[test]
     fn a_browser_gives_no_more_than_its_day() {

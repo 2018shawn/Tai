@@ -215,6 +215,7 @@ fn reads(db: &Db) -> BTreeMap<String, Value> {
         put("focus_blocks", json(db.focus_blocks(a, b).unwrap()));
         put("category_apps", json(db.category_apps(a, b, 3).unwrap()));
         put("app_hour_cells", json(db.app_hour_cells(a, b).unwrap()));
+        put("app_cat_cells", json(db.app_cat_cells(a, b).unwrap()));
         put("site_app_usage", json(db.site_app_usage(a, b).unwrap()));
         put("window_usage", json(db.window_usage(a, b).unwrap()));
         put("background_days", json(db.background_days(a, b, &filter).unwrap()));

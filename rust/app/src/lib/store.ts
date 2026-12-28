@@ -98,8 +98,9 @@ export async function loadWindowRules() {
 const loadShares = () => Promise.all([loadSiteAppCats(), loadWindowRules()]);
 export async function loadCategories() {
   [state.categories, state.webCategories] = await Promise.all([api.categories(), api.webCategories(), state.config?.General.UiMode === "simple" ? null : loadShares()]);
-  // Deleting a category also deletes its reminders: pick that up, or the next save would bring them back.
-  if (state.config?.Reminders.length) state.config = await api.config();
+  // Deleting a category also deletes its reminders: pick that up, or the next save would bring them back. Renaming one
+  // changes the cards of the overview that count it.
+  if (state.config?.Reminders.length || state.config?.Overview) state.config = await api.config();
 }
 
 export function categoryOf(id: number): { name: string; color: string; iconFile: string } {
@@ -123,10 +124,11 @@ export async function saveConfig(c: Config) {
   // `c` can be older than the notice about what is recorded; the shell keeps it as well.
   if (before?.Behavior.IsTitleNoticeShown) saved.Behavior.IsTitleNoticeShown = true;
   if (before?.Behavior.IsTimelineNoticeShown) saved.Behavior.IsTimelineNoticeShown = true;
-  // the shell takes these from `setLive`, `setSorting`, `setUpdateCheck` and `setDayStart` only
+  // the shell takes these from `setLive`, `setSorting`, `setOverview`, `setUpdateCheck` and `setDayStart` only
   if (state.config) {
     saved.Live = state.config.Live;
     saved.Sorting = state.config.Sorting;
+    saved.Overview = state.config.Overview;
     saved.General.CheckUpdateOnStart = state.config.General.CheckUpdateOnStart;
     saved.Behavior.DayStartHour = state.config.Behavior.DayStartHour;
   }

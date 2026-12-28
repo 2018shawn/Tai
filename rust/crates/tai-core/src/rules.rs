@@ -252,6 +252,11 @@ impl RuleSet {
         Ok(RuleSet(out))
     }
 
+    /// Without the rules of the categories for which `keep` says no.
+    pub(crate) fn retain(&mut self, keep: impl Fn(i64) -> bool) {
+        self.0.retain(|r| keep(r.category_id));
+    }
+
     pub(crate) fn best_app(&self, process: &str, file: &str) -> Option<&Compiled> {
         let (name, file) = (lower(process), lower(file));
         self.0.iter().find(|r| r.matches(if r.target == Target::Path { &file } else { &name }))

@@ -448,6 +448,8 @@ impl Live {
 pub struct Sorting {
     /// Sort new apps and websites.
     pub is_enabled: bool,
+    /// Without a notification for each of them.
+    pub is_silent: bool,
     /// What was chosen last, see [`crate::sorter::Choice`].
     pub set: String,
     pub own: Vec<String>,
@@ -471,6 +473,10 @@ pub struct Config {
     pub backup: Backup,
     pub live: Live,
     pub sorting: Sorting,
+    /// The overview as the user has arranged it ([`crate::overview`]); null = as it comes. Whatever is in it, the rest of
+    /// the file stays readable.
+    #[serde(skip_serializing_if = "serde_json::Value::is_null")]
+    pub overview: serde_json::Value,
 }
 
 impl Config {
@@ -524,6 +530,11 @@ impl Config {
         Ok(())
     }
 
+    /// The arrangement of the overview for the log, without what is in it.
+    fn overview_text(&self) -> String {
+        crate::overview::own_cards(&self.overview).map_or("default".into(), |n| format!("arranged ({n} own cards)"))
+    }
+
     pub fn frequent_count(&self) -> usize {
         (self.general.index_page_frequent_use_num.max(0) + 1) as usize
     }
@@ -538,7 +549,7 @@ impl Config {
         let on = |v: bool| if v { "on" } else { "off" };
         let told = |v: bool, told: bool| if v && !told { "on (notice pending)" } else { on(v) };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, day starts at {}, office hours {}-{}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, sorting {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, day starts at {}, office hours {}-{}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, sorting {}, autostart {}, tray icon {}, pages {}, overview {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -570,6 +581,7 @@ impl Config {
             on(g.is_startatboot),
             on(g.show_tray_icon),
             if g.is_simple() { "simple (functions of 2.x off)" } else { g.mode_kind() },
+            self.overview_text(),
             g.language_kind(),
             g.zoom_percent(),
             g.font_kind(),
@@ -622,6 +634,7 @@ impl Config {
         self.general.check_update_on_start = now.general.check_update_on_start;
         self.live = now.live.clone();
         self.sorting = now.sorting.clone();
+        self.overview = now.overview.clone();
     }
 
     /// What changed from `old` to `self`, for the log: switches by value, lists by size only (never their contents).
@@ -652,6 +665,7 @@ impl Config {
         flag("desktop panel", old.live.panel, self.live.panel);
         flag("live locked", old.live.locked, self.live.locked);
         flag("sorting of new items", old.sorting.is_enabled, self.sorting.is_enabled);
+        flag("sorting without notifications", old.sorting.is_silent, self.sorting.is_silent);
         let mut list = |name: &str, a: &[String], b: &[String]| {
             if a != b {
                 out.push(format!("{name} {} -> {} entries", a.len(), b.len()));
@@ -678,6 +692,10 @@ impl Config {
         }
         if og.mode_kind() != ng.mode_kind() {
             out.push(format!("pages {} -> {}", og.mode_kind(), ng.mode_kind()));
+        }
+        let (oo, no) = (old.overview_text(), self.overview_text());
+        if oo != no {
+            out.push(format!("overview {oo} -> {no}"));
         }
         if og.language != ng.language {
             out.push(format!("language {} -> {}", og.language_kind(), ng.language_kind()));
@@ -884,6 +902,7 @@ mod tests {
         now.sorting.is_enabled = true;
         let mut old = Config::default();
         old.general.theme = 1;
+        now.overview = serde_json::json!({ "cards": {}, "l": [] });
         old.keep_switches(&now);
         assert_eq!(old.general.theme, 1);
         old.general.theme = now.general.theme;
@@ -1001,6 +1020,23 @@ mod tests {
         assert_eq!(serde_json::from_str::<Config>(&serde_json::to_string(&new).unwrap()).unwrap(), new);
         assert_eq!(new.switch_diff(&Config::default()), ["live strip off -> on", "desktop panel off -> on", "live locked off -> on"]);
         assert!(new.summary().contains("live strip on (second line app), desktop panel on, live locked on, sorting off, autostart"), "{}", new.summary());
+    }
+
+    #[test]
+    fn overview_of_the_user() {
+        let text = serde_json::to_string(&Config::default()).unwrap();
+        assert!(!text.contains("Overview"), "{text}");
+        let json = r#"{"General":{"Theme":1},"Overview":{"cards":{"c1":{"title":"SecretCard","data":[{"m":"app","cats":["SecretCat"]}]}},"l":[{"id":"c1","x":0}]}}"#;
+        let c: Config = serde_json::from_str(json).unwrap();
+        assert_eq!(serde_json::from_str::<Config>(&serde_json::to_string(&c).unwrap()).unwrap(), c);
+        assert!(c.summary().contains("overview arranged (1 own cards)") && !c.summary().contains("Secret"), "{}", c.summary());
+        assert!(Config::default().summary().contains("overview default"));
+        assert_eq!(c.switch_diff(&Config { general: c.general.clone(), ..Default::default() }), ["overview default -> arranged (1 own cards)"]);
+        // never the reason to lose the other settings
+        for bad in ["5", "[1]", "\"x\"", "{\"cards\":7}"] {
+            let c: Config = serde_json::from_str(&format!(r#"{{"General":{{"Theme":1}},"Overview":{bad}}}"#)).unwrap();
+            assert_eq!(c.general.theme, 1);
+        }
     }
 
     #[test]

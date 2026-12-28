@@ -24,6 +24,7 @@ use crate::live::{LiveNow, RunTracker};
 use crate::pending::{Pending, Write};
 use crate::reminders::{Fired, Notice};
 use crate::session::{Engine, Observation, Observed, Segment, State, TitleSpan, SUSPEND_GAP_SECS};
+use crate::sort_news::SortNews;
 use crate::web_gate::WebGate;
 #[cfg(windows)]
 use crate::session::{PadWatch, SAMPLE_FROM_MS};
@@ -50,6 +51,8 @@ pub type StatusHook = Box<dyn Fn(&Status) + Send + Sync>;
 pub type WebHook = Box<dyn Fn(&'static str) + Send + Sync>;
 /// A usage reminder fired, see [`Shared::on_reminder`].
 pub type ReminderHook = Box<dyn Fn(Notice) + Send + Sync>;
+/// New apps or websites were sorted by themselves, see [`Shared::on_sorted`].
+pub type SortedHook = Box<dyn Fn(Vec<SortNews>) + Send + Sync>;
 
 /// Shared, live-updatable tracking context.
 pub struct Shared {
@@ -75,6 +78,8 @@ pub struct Shared {
     pub on_web: Mutex<Option<WebHook>>,
     /// Called from the tracker or an extension thread for each reminder that fires; the shell shows the notification.
     pub on_reminder: Mutex<Option<ReminderHook>>,
+    /// The same for new apps and websites that were sorted, unless the user wants no notification.
+    pub on_sorted: Mutex<Option<SortedHook>>,
     /// The reminders that fired today; None until first needed (then read from disk).
     pub(crate) reminders_fired: Mutex<Option<Fired>>,
     /// See `web_gate.rs`.
@@ -116,6 +121,7 @@ impl Shared {
             on_status: Mutex::new(None),
             on_web: Mutex::new(None),
             on_reminder: Mutex::new(None),
+            on_sorted: Mutex::new(None),
             reminders_fired: Mutex::new(None),
             web_gate: Mutex::default(),
             icons_tried: Arc::default(),
@@ -648,6 +654,7 @@ fn ensure_app(shared: &Shared, process: &str, exe: &str) -> bool {
         }
         if is_new {
             db.sort_new_app(app.id, &product, &company);
+            shared.tell_sorted();
         }
         Ok(())
     })();
@@ -727,6 +734,7 @@ pub(crate) fn commit(shared: &Shared, runs: &mut RunTracker, t: NaiveDateTime, t
     // Both read the database: not when it is stuck, each would wait for it once more.
     if written {
         shared.check_reminders();
+        shared.tell_sorted();
         shared.notify();
     }
 }
