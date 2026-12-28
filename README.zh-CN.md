@@ -1,8 +1,3 @@
-> [!IMPORTANT]
-> **投票：Tai 的 logo 用哪个？** 有人提了一个新 logo，来[讨论 #439](https://github.com/woijfwefw/Tai/discussions/439) 选一个你喜欢的。
->
-> **1.x 风格来了。** 觉得一页东西太多，可以换回 1.x 的那几页，见 [1.x 风格](#1x-风格)。还缺什么，欢迎到 [#432](https://github.com/woijfwefw/Tai/issues/432) 里说说。
-
 <div align="center">
     <p><a href="README.md">English</a> | 简体中文</p>
     <img src="rust/app/public/logo.png" alt="Tai" width="96"/>

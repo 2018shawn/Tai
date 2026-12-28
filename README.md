@@ -1,8 +1,3 @@
-> [!IMPORTANT]
-> **Vote: which logo for Tai?** Someone proposed a new one. Pick your favourite in [discussion #439](https://github.com/woijfwefw/Tai/discussions/439).
->
-> **The 1.x style is here.** Too much on one page? Get the pages of Tai 1.x back, see [1.x style](#1x-style). Tell us what is missing in [#432](https://github.com/woijfwefw/Tai/issues/432), in English or Chinese.
-
 <div align="center">
     <p>English | <a href="README.zh-CN.md">简体中文</a></p>
     <img src="rust/app/public/logo.png" alt="Tai" width="96"/>
