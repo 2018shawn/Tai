@@ -627,45 +627,43 @@ pub fn is_session_locked() -> bool {
 }
 
 /// Audio output peak meter for "is something playing" checks (video, music).
+#[derive(Default)]
 pub struct AudioMeter {
-    meter: Option<windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation>,
+    devices: Option<windows::Win32::Media::Audio::IMMDeviceEnumerator>,
+    /// Id of the default device, and its meter.
+    meter: Option<(String, windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation)>,
 }
 
 impl AudioMeter {
-    /// Must be created on a thread that called [`com_init`].
+    /// Must be used on a thread that called [`com_init`].
     pub fn new() -> Self {
-        Self { meter: Self::open().ok() }
+        Self::default()
     }
 
-    fn open() -> windows::core::Result<windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation> {
-        use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
-        use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+    /// The meter of a device that is not the default one any more keeps working and tells of silence (#459): so it is
+    /// looked up every time.
+    fn peak(&mut self) -> windows::core::Result<f32> {
+        use windows::Win32::Media::Audio::{eConsole, eRender, MMDeviceEnumerator};
+        use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL};
         unsafe {
-            let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-            let dev = en.GetDefaultAudioEndpoint(eRender, eConsole)?;
-            dev.Activate(CLSCTX_ALL, None)
+            if self.devices.is_none() {
+                self.devices = Some(CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?);
+            }
+            let Some(devices) = &self.devices else { return Ok(0.0) };
+            let device = devices.GetDefaultAudioEndpoint(eRender, eConsole)?;
+            let raw = device.GetId()?;
+            let id = raw.to_string().unwrap_or_default();
+            CoTaskMemFree(Some(raw.0 as *const c_void));
+            if self.meter.as_ref().is_none_or(|m| m.0 != id) {
+                self.meter = Some((id, device.Activate(CLSCTX_ALL, None)?));
+            }
+            self.meter.as_ref().map_or(Ok(0.0), |m| m.1.GetPeakValue())
         }
     }
 
     pub fn is_playing(&mut self) -> bool {
-        if self.meter.is_none() {
-            self.meter = Self::open().ok();
-        }
-        let Some(m) = &self.meter else { return false };
-        match unsafe { m.GetPeakValue() } {
-            Ok(v) => v > 0.0001,
-            Err(_) => {
-                // Default device changed or went away; reopen next time.
-                self.meter = None;
-                false
-            }
-        }
-    }
-}
-
-impl Default for AudioMeter {
-    fn default() -> Self {
-        Self::new()
+        // No device, or the audio service ended: again from the start next time.
+        self.peak().inspect_err(|_| *self = Self::default()).unwrap_or(0.0) > 0.0001
     }
 }
 
