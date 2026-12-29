@@ -42,7 +42,7 @@ fn every_file_counts_once() {
         root: &root,
         program: Some(t.path().join("tai-app.exe")),
         page: Some(t.path().join("page")),
-        backups: vec![auto, t.path().join("far").join("b.db"), t.path().join("gone.db")],
+        backups: [there(auto.parent().unwrap(), &[auto.clone()]), there(&t.path().join("far"), &[t.path().join("far").join("B.db"), t.path().join("far").join("gone.db")])].concat(),
     };
     let u = measure(&db, &places);
     let icons = if cfg!(windows) { 1000 } else { 2000 };
@@ -73,7 +73,7 @@ fn cleaning_keeps_every_record() {
     let places = Places { root: t.path(), program: None, page: None, backups: vec![] };
     let (before, had) = (measure(&db, &places), content(&db));
     assert!(before.of("free") > 1 << 20);
-    clean(&db, t.path()).unwrap();
+    compact(&db).unwrap();
     let after = measure(&db, &places);
     assert_eq!(after.of("free"), 0);
     assert!(after.total < before.total);

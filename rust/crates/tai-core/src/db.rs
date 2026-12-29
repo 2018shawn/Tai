@@ -134,14 +134,7 @@ CREATE INDEX IF NOT EXISTS idx_daily_app_date ON DailyLogModels(AppModelID, Date
 "#;
 
 /// Indexes of versions before 2.11: each is the beginning of one in [`INDEXES`]. An older version makes them again.
-const DROP_INDEXES: &str = "
-DROP INDEX IF EXISTS idx_daily_date_app;
-DROP INDEX IF EXISTS idx_hours_time_app;
-DROP INDEX IF EXISTS idx_hours_app;
-DROP INDEX IF EXISTS idx_daily_app;
-DROP INDEX IF EXISTS idx_weblog_time;
-DROP INDEX IF EXISTS idx_weblog_site;
-";
+const OLD_INDEXES: [&str; 6] = ["idx_daily_date_app", "idx_hours_time_app", "idx_hours_app", "idx_daily_app", "idx_weblog_time", "idx_weblog_site"];
 
 /// Columns added by later C# versions. Older databases may lack them.
 const LATE_COLUMNS: &[(&str, &str, &str)] = &[
@@ -650,7 +643,12 @@ pub(crate) fn migrate(conn: &Connection) -> Result<MigrateReport> {
     rep.tables_ms = t0.elapsed().as_millis();
     let t1 = Instant::now();
     conn.execute_batch(INDEXES).context("create indexes")?;
-    conn.execute_batch(DROP_INDEXES).context("drop old indexes")?;
+    for name in OLD_INDEXES {
+        // It reads all of the index: with a full disk or a damaged page Tai must open as before.
+        if let Err(e) = conn.execute_batch(&format!("DROP INDEX IF EXISTS {name}")) {
+            log::warn!("old index {name} stays: {e}");
+        }
+    }
     add_rust_tables(conn, &mut rep)?;
     rep.indexes_ms = t1.elapsed().as_millis();
     let (tables1, indexes1) = (names_of(conn, "table")?, names_of(conn, "index")?);
@@ -738,6 +736,32 @@ mod tests {
             let plan: String = c.query_row(&format!("EXPLAIN QUERY PLAN {sql}"), [], |r| r.get(3)).unwrap();
             assert!(plan.contains("SEARCH") && plan.contains(index), "{sql}: {plan}");
         }
+    }
+
+    /// A damaged page in one that is not needed must not keep Tai from opening.
+    #[test]
+    fn a_damaged_old_index_stays() {
+        use std::io::{Seek, SeekFrom, Write};
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("data.db");
+        drop(Db::open(&file).unwrap());
+        let c = Connection::open(&file).unwrap();
+        c.execute_batch(
+            "CREATE INDEX idx_weblog_time ON WebBrowseLogModels(LogTime); CREATE INDEX idx_hours_app ON HoursLogModels(AppModelID);
+             WITH n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<3000) INSERT INTO WebBrowseLogModels (UrlId, LogTime, Duration, SiteId) SELECT i, '2026-12-01 10:00:'||i, 5, 1 FROM n;",
+        )
+        .unwrap();
+        let ask = |what: &str| c.query_row(what, [], |r| r.get::<_, i64>(0)).unwrap();
+        let (page, size) = (ask("SELECT MAX(pageno) FROM dbstat WHERE name='idx_weblog_time' AND pagetype='leaf'"), ask("PRAGMA page_size"));
+        drop(c);
+        let mut f = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
+        f.seek(SeekFrom::Start(((page - 1) * size) as u64)).unwrap();
+        f.write_all(&vec![0; size as usize]).unwrap();
+        drop(f);
+        let db = Db::open(&file).unwrap();
+        let left = names_of(&db.conn(), "index").unwrap();
+        assert!(left.contains("idx_weblog_time") && !left.contains("idx_hours_app"), "{left:?}");
+        assert_eq!(db.conn().query_row("SELECT COUNT(*) FROM WebBrowseLogModels WHERE SiteId=1", [], |r| r.get::<_, i64>(0)).unwrap(), 3000);
     }
 
     #[test]

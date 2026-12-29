@@ -57,7 +57,9 @@ fn redrawn(bytes: &[u8]) -> Option<Vec<u8>> {
     let format = reader.format()?;
     // Everybody shows a JPEG that ends too early in another way.
     let is_cut = format == ImageFormat::Jpeg && !bytes[bytes.len().saturating_sub(1024)..].windows(2).any(|w| w == [0xFF, 0xD9]);
-    if is_cut || moves(bytes, format) {
+    // One in the colours of printing is shown with the help of its profile, which is not read here.
+    let is_print = format == ImageFormat::Jpeg && !matches!(jpeg_colours(bytes), Some(1 | 3));
+    if is_cut || is_print || format == ImageFormat::WebP && !is_whole_webp(bytes) || moves(bytes, format) {
         return None;
     }
     if format == ImageFormat::Ico {
@@ -65,9 +67,9 @@ fn redrawn(bytes: &[u8]) -> Option<Vec<u8>> {
     }
     reader.limits(limits());
     let mut d = reader.into_decoder().ok()?;
-    if d.original_color_type() == ExtendedColorType::Cmyk8 {
-        return None;
-    }
+    // The picture, and the copy of it with 8 bits for each colour.
+    let (w, h) = d.dimensions();
+    limits().reserve(d.total_bytes().saturating_add(u64::from(w) * u64::from(h) * 4)).ok()?;
     let is_rgb = matches!(d.color_type(), ColorType::Rgb8 | ColorType::Rgba8 | ColorType::Rgb16 | ColorType::Rgba16);
     let profile = if is_rgb { d.icc_profile().ok().flatten() } else { None };
     let turn = d.orientation().ok()?;
@@ -120,11 +122,37 @@ fn ico(bytes: &[u8]) -> Option<RgbaImage> {
     im.pixels().any(|p| p.0[3] > 0).then_some(im)
 }
 
+/// How many colours a pixel of a JPEG has: 1 = grey, 3, 4 = those of printing.
+fn jpeg_colours(bytes: &[u8]) -> Option<u8> {
+    let mut at = 2;
+    loop {
+        match (*bytes.get(at)?, *bytes.get(at + 1)?) {
+            (0xFF, 0xFF) => at += 1,
+            (0xFF, 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF) => return bytes.get(at + 9).copied(),
+            (0xFF, _) => at += 2 + u16::from_be_bytes([*bytes.get(at + 2)?, *bytes.get(at + 3)?]) as usize,
+            _ => return None,
+        }
+    }
+}
+
+/// Every part of the file ends in it. The decoder believes the length that is written there, and asks for that much memory.
+fn is_whole_webp(bytes: &[u8]) -> bool {
+    let mut at = 12;
+    while let Some(len) = bytes.get(at + 4..at + 8) {
+        let len = u32::from_le_bytes([len[0], len[1], len[2], len[3]]) as usize;
+        if len > bytes.len() - at - 8 {
+            return false;
+        }
+        at += 8 + len + len % 2;
+    }
+    true
+}
+
 fn moves(bytes: &[u8], format: ImageFormat) -> bool {
     let c = Cursor::new(bytes);
     match format {
         ImageFormat::Gif => GifDecoder::new(c).is_ok_and(|mut d| d.set_limits(limits()).is_err() || d.into_frames().take(2).count() > 1),
-        ImageFormat::Png => PngDecoder::new(c).and_then(|d| d.is_apng()).unwrap_or(false),
+        ImageFormat::Png => PngDecoder::with_limits(c, limits()).and_then(|d| d.is_apng()).unwrap_or(false),
         ImageFormat::WebP => WebPDecoder::new(c).is_ok_and(|d| d.has_animation()),
         _ => false,
     }
@@ -258,6 +286,12 @@ fn by_content(files: &[PathBuf]) -> HashMap<[u8; 32], Vec<PathBuf>> {
     out
 }
 
+/// The first bytes of a page, a message or nothing at all. What is neither that nor a kind of picture that is known here can
+/// still be one that is shown.
+fn is_text(head: &[u8]) -> bool {
+    head.iter().all(|b| *b >= b' ' || matches!(b, b'\t' | b'\n' | b'\r'))
+}
+
 /// Remove what is no picture and what nothing names any more, make the large ones smaller, and keep every picture once.
 /// The newest icon of a website always stays: a backup of the database can name one of any month, and gets that instead.
 pub fn clean(db: &Db, root: &Path) -> Result<Tidied> {
@@ -283,7 +317,7 @@ pub fn clean(db: &Db, root: &Path) -> Result<Tidied> {
         let stem = f.name.to_lowercase().strip_suffix(".ico")?.to_string();
         let mut head = Vec::new();
         match std::fs::File::open(&f.path).and_then(|h| h.take(16).read_to_end(&mut head)) {
-            Ok(_) => Some((stem, f.path.clone(), image_ext(&head).is_some())),
+            Ok(_) => Some((stem, f.path.clone(), image_ext(&head).is_some() || !is_text(&head))),
             Err(e) => {
                 log::debug!("icon not read: {e}");
                 None

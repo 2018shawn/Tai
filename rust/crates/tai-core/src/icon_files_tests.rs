@@ -101,6 +101,47 @@ fn a_jpeg_without_its_end_stays() {
 }
 
 #[test]
+fn a_jpeg_for_printing_stays() {
+    let of = |im: image::DynamicImage| {
+        let mut jpg = Vec::new();
+        im.write_to(&mut Cursor::new(&mut jpg), ImageFormat::Jpeg).unwrap();
+        jpg
+    };
+    let im = image::DynamicImage::from(image::RgbImage::from_fn(400, 400, |x, y| { let p = noise(x, y); image::Rgb([p[0], p[1], p[2]]) }));
+    let grey = of(im.to_luma8().into());
+    let mut jpg = of(im);
+    assert_eq!((jpeg_colours(&grey), jpeg_colours(&jpg)), (Some(1), Some(3)));
+    assert!(smaller(&grey).is_some() && smaller(&jpg).is_some());
+    let at = jpg.windows(2).position(|w| w[0] == 0xFF && (0xC0..=0xC2).contains(&w[1])).unwrap();
+    jpg[at + 9] = 4;
+    assert_eq!(jpeg_colours(&jpg), Some(4));
+    assert_eq!(smaller(&jpg), None);
+}
+
+/// A part that says it has 4 GB.
+#[test]
+fn a_boundless_webp_is_left_alone() {
+    let mut webp = Vec::new();
+    RgbaImage::from_fn(200, 200, |x, y| Rgba(noise(x, y))).write_to(&mut Cursor::new(&mut webp), ImageFormat::WebP).unwrap();
+    assert!(is_whole_webp(&webp) && smaller(&webp).is_some());
+    webp.extend(b"EXIF\xF0\xFF\xFF\xFF");
+    assert!(!is_whole_webp(&webp));
+    assert_eq!(smaller(&webp), None);
+    assert!(is_whole_webp(b"RIFF\x04\0\0\0WEBP"));
+}
+
+#[test]
+fn only_text_is_no_picture_for_sure() {
+    for yes in [&b""[..], b"<!DOCTYPE html>", b"\n\t<svg xmlns=", "\u{feff}<html>".as_bytes(), b"Not Found"] {
+        assert!(is_text(yes), "{yes:?}");
+    }
+    // A cursor file, and an AVIF that calls itself something else.
+    for no in [&b"\0\0\x02\0\x01\0"[..], b"\0\0\0\x20ftypmif1"] {
+        assert!(!is_text(no) && image_ext(no).is_none());
+    }
+}
+
+#[test]
 fn a_moving_picture_stays() {
     let mut gif = Vec::new();
     {

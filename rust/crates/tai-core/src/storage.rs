@@ -1,4 +1,4 @@
-//! What Tai takes on the disk, by kind (设置 › 数据 › 存储占用), and giving back what it does not need.
+//! What Tai takes on the disk, by kind (设置 › 数据 › 存储占用), and giving back what it does not need: this and [`icon_files::clean`].
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -40,8 +40,8 @@ pub struct Places<'a> {
     pub program: Option<PathBuf>,
     /// The folder of WebView2.
     pub page: Option<PathBuf>,
-    /// The files of the automatic backup.
-    pub backups: Vec<PathBuf>,
+    /// The files of the automatic backup ([`there`]).
+    pub backups: Vec<(PathBuf, u64)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -64,6 +64,13 @@ impl Usage {
     }
 }
 
+/// Those of `listed` that are in `folder`, with their size. The folder is asked once: it can be on a network that is not
+/// there, and that takes its time.
+pub fn there(folder: &Path, listed: &[PathBuf]) -> Vec<(PathBuf, u64)> {
+    let listed: HashSet<String> = listed.iter().map(|p| key(p)).collect();
+    files(folder).unwrap_or_default().into_iter().filter(|f| listed.contains(&key(&f.path))).map(|f| (f.path, f.bytes)).collect()
+}
+
 pub fn measure(db: &Db, at: &Places) -> Usage {
     let data = at.root.join("Data");
     let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
@@ -72,8 +79,8 @@ pub fn measure(db: &Db, at: &Places) -> Usage {
         log::warn!("storage: {e:#}");
         (0, 0)
     });
-    let backups: u64 = at.backups.iter().map(|p| size(p)).sum();
-    let listed: HashSet<String> = at.backups.iter().map(|p| key(p)).collect();
+    let backups: u64 = at.backups.iter().map(|b| b.1).sum();
+    let listed: HashSet<String> = at.backups.iter().map(|b| key(&b.0)).collect();
     let own: HashSet<String> = copies_in(at.root).iter().map(|p| key(p)).collect();
     let copies = all(&data.join("backup"), &|p| own.contains(&key(p)));
     let is_other = |p: &Path| p != db.path() && !own.contains(&key(p)) && !listed.contains(&key(p));
@@ -139,22 +146,20 @@ pub enum CleanError {
     Failed(#[from] anyhow::Error),
 }
 
-/// Tidy the icons of websites ([`icon_files::clean`]) and write the database anew without gaps. No record changes. The
-/// caller keeps backups and imports away.
-pub fn clean(db: &Db, root: &Path) -> Result<icon_files::Tidied, CleanError> {
+/// Write the database anew when that gives room back; nothing is recorded meanwhile. No record changes. The caller keeps
+/// backups and imports away.
+pub fn compact(db: &Db) -> Result<(), CleanError> {
+    if inside(db.path())?.1 < 1 << 20 {
+        return Ok(());
+    }
     // SQLite writes the new database into the folder for temporary files first, and what was there beside the old one.
     let need = 2 * std::fs::metadata(db.path()).map_or(0, |m| m.len()) + (20 << 20);
-    for dir in [root.join("Data"), std::env::temp_dir()] {
+    for dir in [db.path().parent().unwrap_or(db.path()).to_path_buf(), std::env::temp_dir()] {
         if crate::backup::free_bytes(&dir).is_some_and(|free| free < need) {
             return Err(CleanError::NoSpace { need });
         }
     }
-    let icons = icon_files::clean(db, root)?;
-    // Nothing is recorded while it is written anew.
-    if inside(db.path())?.1 >= 1 << 20 {
-        db.compact()?;
-    }
-    Ok(icons)
+    Ok(db.compact()?)
 }
 
 /// The copies of the database that Tai has made before an import, a merge of apps and 换成系统分类. One with another name is

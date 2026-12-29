@@ -437,11 +437,11 @@ fn icon_protocol(root: &Path, req: &Request<Vec<u8>>) -> Response<Cow<'static, [
         .unwrap()
 }
 
-/// `Dir/NameYYYYMM.ext` → the newest non-empty `Dir/NameYYYYMM.ext` (same name and extension, other month).
+/// `Dir/NameYYYYMM.ext` → the newest non-empty `Dir/NameYYYYMM.ext` (same name and extension in any case, other month).
 fn newest_sibling(path: &Path) -> Option<(std::path::PathBuf, Vec<u8>)> {
     let stem = path.file_stem()?.to_str()?;
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-    let base = stamp(stem)?.0;
+    let base = stamp(stem)?.0.to_lowercase();
     let mut cands: Vec<(String, std::path::PathBuf)> = std::fs::read_dir(path.parent()?)
         .ok()?
         .flatten()
@@ -449,7 +449,8 @@ fn newest_sibling(path: &Path) -> Option<(std::path::PathBuf, Vec<u8>)> {
             let p = e.path();
             let s = p.file_stem()?.to_str()?.to_string();
             let same_ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").eq_ignore_ascii_case(ext);
-            (same_ext && stamp(&s).is_some_and(|n| n.0 == base) && p != path).then_some((s, p))
+            let (name, month) = stamp(&s)?;
+            (same_ext && name.to_lowercase() == base && p != path).then(|| (month.to_string(), p))
         })
         .collect();
     cands.sort_by(|a, b| b.0.cmp(&a.0));
