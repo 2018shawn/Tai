@@ -256,6 +256,13 @@ impl Db {
         Self::with_conn(path.to_path_buf(), conn)
     }
 
+    /// Only to read, for a process beside the one that records: nothing is created or brought up to date.
+    pub fn open_to_read(path: &Path) -> Result<Self> {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        conn.busy_timeout(Duration::from_secs(5))?;
+        Self::with_conn(path.to_path_buf(), conn)
+    }
+
     /// Give the page cache back; it fills again with the next queries. For when nobody looks at the pages.
     pub fn release_memory(&self) {
         if let Err(e) = self.conn.lock().execute_batch("PRAGMA shrink_memory") {

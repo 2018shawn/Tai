@@ -22,6 +22,7 @@ pub mod extend;
 pub mod filter;
 pub mod catalog;
 pub mod chat;
+pub mod mcp;
 pub mod categories;
 pub mod detail;
 pub mod i18n;

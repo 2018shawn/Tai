@@ -414,6 +414,7 @@ export interface StorageUsage {
 export interface Live { Strip: boolean; ScreenLine: boolean; Panel: boolean; Locked: boolean }
 /** `IsSilent`: no notification for what was sorted. */
 export interface Sorting { IsEnabled: boolean; IsSilent: boolean; Set: string; Own: string[]; CountSites: boolean }
+export interface McpSetup { json: string; claude: string; codex: string }
 export interface Config {
   Links: Link[];
   /** New in 2.0. */
@@ -423,6 +424,8 @@ export interface Config {
   Live: Live;
   /** Sorting of new apps and websites, and the last choice in the dialog. `saveConfig` does not change it. */
   Sorting: Sorting;
+  /** AI tools can ask Tai what it has recorded. */
+  Mcp: { IsEnabled: boolean };
   /** The overview as the user has arranged it (components/overview/board.ts); none = as it comes. `saveConfig` does not
    *  change it. */
   Overview?: unknown;
@@ -912,6 +915,8 @@ export const api = {
   setDayStart: (hour: number) => call<number>("set_day_start", { hour }),
   reminderState: (rules: Reminder[]) => call<ReminderState>("reminder_state", { rules }),
   /** `retry`: start the extension server again first when it should run but does not. */
+  /** What to enter in an AI tool: the configuration most of them read, and the commands of two. */
+  mcpSetup: () => call<McpSetup>("mcp_setup"),
   info: (retry = false) => call<AppInfo>("app_info", { retry }),
 
   /** `includeIgnored`: also apps left out of statistics (「统计里不算已忽略的应用」), for the 明细 charts. */

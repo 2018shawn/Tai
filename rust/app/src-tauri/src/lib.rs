@@ -486,6 +486,9 @@ pub fn run() {
         return;
     }
     let root = root_dir();
+    if std::env::args().nth(1).is_some_and(|a| a == tai_core::mcp::ARG) {
+        return tai_core::mcp::run(&root, env!("CARGO_PKG_VERSION"), lang::pick);
+    }
     diagnostics::init_log(&root);
     log::info!("Tai {} starting, root {}", env!("CARGO_PKG_VERSION"), root.display());
     diagnostics::enable_crash_restart();
@@ -728,6 +731,7 @@ pub fn run() {
             commands::set_day_start,
             commands::reminder_state,
             commands::app_info,
+            commands::mcp_setup,
             commands::app_usage,
             commands::app_usage_in_hour,
             commands::app_summary,
@@ -928,6 +932,7 @@ pub fn run() {
             }
             st.shared.drop_waiting();
             diag::mark_stopped(&st.shared.data_dir);
+            update_job::leave_to_scoop();
             log::info!("Tai exited");
         }
         _ => {}

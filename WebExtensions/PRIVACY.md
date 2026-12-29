@@ -27,6 +27,7 @@ Only to show you in Tai how much time you spend on which website.
 - While Tai is not running, the extension keeps up to 500 records in memory and sends them when Tai is back. It writes nothing to the disk. Closing the browser deletes them.
 - Tai stores the records in a database on your PC. They stay there until you delete them in Tai (Settings → Data) or delete Tai’s data folder.
 - Only if you entered your own OpenAI or Jev key, or a service of your own, in Tai and click “Let AI decide”, Tai (not the extension) sends to the service you chose, for websites without a category that its library does not know or is not sure of: the domain, the titles of up to 10 pages you viewed most there, what the website’s start page says about it, and the names of your categories. The service you chose is also asked about what is still not recognized or fits no category; if that is Jev, OpenAI is asked instead or else your own service, if you entered one. It also gets the share of each category in your time, in percent.
+- Only if you turned on “Let AI tools ask Tai” in Tai (off by default), AI tools on your PC that you added Tai to can read website times, page titles and addresses from Tai (not from the extension).
 
 ## What Tai itself loads from the internet
 
@@ -77,6 +78,7 @@ Remove the extension in your browser, or turn off “Track websites” in Tai (S
 - Tai 没有运行时，扩展在内存里最多留 500 条记录，等 Tai 启动后补发。扩展不往硬盘写任何东西，关掉浏览器这些记录就没了。
 - Tai 把记录存在你电脑上的数据库里。你在 Tai 里清空（设置 → 数据）或者删掉 Tai 的数据文件夹之前，它们一直在那里。
 - 只有你在 Tai 里填了自己的 OpenAI、Jev key 或自定义服务，并且点了「让 AI 判断」时，Tai（不是扩展）才会把没有分类、分类库又认不出来或拿不准的网站发给你选的服务：域名、你在那里看得最多的网页的标题（最多 10 个）、网站首页上的介绍，以及你的分类名称。还认不出来或没有合适分类的，会再问一次你选的服务；选的是 Jev 时改问 OpenAI，没有填 OpenAI 的 key 就问自定义服务，都没有就不问。它还会收到各个分类占用时间的百分比。
+- 只有你在 Tai 里打开了「允许 AI 工具查询」（默认关闭），你电脑上添加了 Tai 的 AI 工具才能从 Tai（不是从扩展）读取网站时长、网页标题和网址。
 
 ## Tai 自己会从网上取什么
 

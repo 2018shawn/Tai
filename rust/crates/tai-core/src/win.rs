@@ -528,6 +528,32 @@ pub fn processes_named(exe_name: &str) -> Vec<(u32, String)> {
     pids.into_iter().filter_map(|pid| process_path(pid).map(|p| (pid, p))).collect()
 }
 
+/// End the other processes of this program, which answer AI tools (`mcp.rs`): it is about to be replaced. The AI tool starts
+/// them again.
+pub fn end_others() {
+    use windows::Win32::System::Threading::{TerminateProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE};
+    let own = std::process::id();
+    // Not `current_exe`: with Scoop that is a path over a link, which leads to the folder of the version.
+    let Some(path) = process_path(own) else { return };
+    let name = path.rsplit('\\').next().unwrap_or_default();
+    for (pid, _) in processes_named(name).into_iter().filter(|(pid, p)| *pid != own && p.eq_ignore_ascii_case(&path)) {
+        let ended = unsafe {
+            OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid).and_then(|h| {
+                let r = TerminateProcess(h, 0);
+                if r.is_ok() {
+                    WaitForSingleObject(h, 2000);
+                }
+                let _ = CloseHandle(h);
+                r
+            })
+        };
+        match ended {
+            Ok(()) => log::info!("ended process {pid} of this program"),
+            Err(e) => log::warn!("ending process {pid} of this program: {e}"),
+        }
+    }
+}
+
 /// UI language of Windows for this user, as a language id (0x0804 = Chinese, simplified).
 pub fn ui_langid() -> u16 {
     unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() }
