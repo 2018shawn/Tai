@@ -119,13 +119,7 @@ DELETE FROM AppAliasModels WHERE AppID NOT IN (SELECT ID FROM AppModels);
 /// Indexes the C# version never had. Plain indexes are invisible to the old app,
 /// so adding them keeps the file backward compatible while making range queries fast.
 const INDEXES: &str = r#"
-CREATE INDEX IF NOT EXISTS idx_daily_date_app ON DailyLogModels(Date, AppModelID);
-CREATE INDEX IF NOT EXISTS idx_hours_time_app ON HoursLogModels(DataTime, AppModelID);
-CREATE INDEX IF NOT EXISTS idx_hours_app ON HoursLogModels(AppModelID);
-CREATE INDEX IF NOT EXISTS idx_daily_app ON DailyLogModels(AppModelID);
 CREATE INDEX IF NOT EXISTS idx_app_name ON AppModels(Name);
-CREATE INDEX IF NOT EXISTS idx_weblog_time ON WebBrowseLogModels(LogTime);
-CREATE INDEX IF NOT EXISTS idx_weblog_site ON WebBrowseLogModels(SiteId);
 CREATE INDEX IF NOT EXISTS idx_weblog_url_time ON WebBrowseLogModels(UrlId, LogTime);
 CREATE INDEX IF NOT EXISTS idx_site_domain ON WebSiteModels(Domain);
 CREATE INDEX IF NOT EXISTS idx_url_url ON WebUrlModels(Url);
@@ -138,6 +132,16 @@ CREATE INDEX IF NOT EXISTS idx_hours_app_time ON HoursLogModels(AppModelID, Data
 CREATE INDEX IF NOT EXISTS idx_daily_date_cover ON DailyLogModels(Date, AppModelID, Time);
 CREATE INDEX IF NOT EXISTS idx_daily_app_date ON DailyLogModels(AppModelID, Date, Time);
 "#;
+
+/// Indexes of versions before 2.11: each is the beginning of one in [`INDEXES`]. An older version makes them again.
+const DROP_INDEXES: &str = "
+DROP INDEX IF EXISTS idx_daily_date_app;
+DROP INDEX IF EXISTS idx_hours_time_app;
+DROP INDEX IF EXISTS idx_hours_app;
+DROP INDEX IF EXISTS idx_daily_app;
+DROP INDEX IF EXISTS idx_weblog_time;
+DROP INDEX IF EXISTS idx_weblog_site;
+";
 
 /// Columns added by later C# versions. Older databases may lack them.
 const LATE_COLUMNS: &[(&str, &str, &str)] = &[
@@ -385,6 +389,12 @@ impl Db {
             |r| r.get(0),
         )?;
         Ok(rows || crate::sort_log::has_own_categories(&c)?)
+    }
+
+    /// Write the database file anew, without the room that deleted rows and indexes have left. Nothing is recorded meanwhile.
+    pub(crate) fn compact(&self) -> Result<()> {
+        let _one = self.snapshot.lock();
+        self.conn().execute_batch("VACUUM").context("compact the database")
     }
 
     /// Copy the live database to the new file `dst`. It appears under that name when it is complete.
@@ -640,6 +650,7 @@ pub(crate) fn migrate(conn: &Connection) -> Result<MigrateReport> {
     rep.tables_ms = t0.elapsed().as_millis();
     let t1 = Instant::now();
     conn.execute_batch(INDEXES).context("create indexes")?;
+    conn.execute_batch(DROP_INDEXES).context("drop old indexes")?;
     add_rust_tables(conn, &mut rep)?;
     rep.indexes_ms = t1.elapsed().as_millis();
     let (tables1, indexes1) = (names_of(conn, "table")?, names_of(conn, "index")?);
@@ -705,6 +716,28 @@ mod tests {
         let again = migrate(&c).unwrap();
         assert!(again.new_tables.is_empty() && again.new_columns.is_empty() && again.new_indexes.is_empty());
         assert!(again.to_string().contains("new tables: none"));
+    }
+
+    /// Those of an older version go, and every query they were for has another one that begins the same.
+    #[test]
+    fn old_indexes_go() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(SCHEMA).unwrap();
+        c.execute_batch("CREATE INDEX idx_weblog_time ON WebBrowseLogModels(LogTime); CREATE INDEX idx_hours_app ON HoursLogModels(AppModelID);").unwrap();
+        migrate(&c).unwrap();
+        let left = names_of(&c, "index").unwrap();
+        assert!(!left.contains("idx_weblog_time") && !left.contains("idx_hours_app"));
+        for (sql, index) in [
+            ("SELECT * FROM WebBrowseLogModels WHERE LogTime>='2026'", "idx_weblog_time_cover"),
+            ("SELECT * FROM WebBrowseLogModels WHERE SiteId=1", "idx_weblog_site_time"),
+            ("SELECT * FROM HoursLogModels WHERE DataTime='2026' AND AppModelID=1", "idx_hours_"),
+            ("SELECT * FROM HoursLogModels WHERE AppModelID=1", "idx_hours_app_time"),
+            ("SELECT * FROM DailyLogModels WHERE Date='2026' AND AppModelID=1", "idx_daily_"),
+            ("SELECT * FROM DailyLogModels WHERE AppModelID=1", "idx_daily_app_date"),
+        ] {
+            let plan: String = c.query_row(&format!("EXPLAIN QUERY PLAN {sql}"), [], |r| r.get(3)).unwrap();
+            assert!(plan.contains("SEARCH") && plan.contains(index), "{sql}: {plan}");
+        }
     }
 
     #[test]

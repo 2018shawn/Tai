@@ -766,6 +766,43 @@ pub fn free_bytes(dir: &Path) -> Option<u64> {
     Some(free)
 }
 
+/// The files right in `dir`, with the number the disk has for each: two names of one file have the same.
+pub(crate) fn list_files(dir: &Path) -> std::io::Result<Vec<crate::storage::DirFile>> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows::Win32::Foundation::ERROR_NO_MORE_FILES;
+    use windows::Win32::Storage::FileSystem::{
+        FileIdBothDirectoryInfo, GetFileInformationByHandleEx, FILE_ATTRIBUTE_DIRECTORY, FILE_FLAG_BACKUP_SEMANTICS, FILE_ID_BOTH_DIR_INFO, FILE_LIST_DIRECTORY,
+    };
+    let folder = std::fs::OpenOptions::new().access_mode(FILE_LIST_DIRECTORY.0).custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0).open(dir)?;
+    // u64: every entry begins at a multiple of 8 bytes.
+    let mut buf = vec![0u64; 8 * 1024];
+    let mut out = Vec::new();
+    loop {
+        // SAFETY: the handle is open, and the size is the one of the buffer.
+        let r = unsafe { GetFileInformationByHandleEx(HANDLE(folder.as_raw_handle()), FileIdBothDirectoryInfo, buf.as_mut_ptr().cast(), (buf.len() * 8) as u32) };
+        if let Err(e) = r {
+            return if e.code() == ERROR_NO_MORE_FILES.to_hresult() { Ok(out) } else { Err(std::io::Error::other(e)) };
+        }
+        let mut at = 0;
+        loop {
+            // SAFETY: Windows has filled the buffer with entries, each with the distance to the next one and the length of
+            // its name. Only fields are read: the last entry can be shorter than the type.
+            let (next, attributes, bytes, id, name) = unsafe {
+                let e = buf.as_ptr().cast::<u8>().add(at).cast::<FILE_ID_BOTH_DIR_INFO>();
+                let name = std::slice::from_raw_parts(std::ptr::addr_of!((*e).FileName).cast::<u16>(), (*e).FileNameLength as usize / 2);
+                ((*e).NextEntryOffset, (*e).FileAttributes, (*e).EndOfFile, (*e).FileId, <std::ffi::OsString as std::os::windows::ffi::OsStringExt>::from_wide(name))
+            };
+            if attributes & FILE_ATTRIBUTE_DIRECTORY.0 == 0 {
+                out.push(crate::storage::DirFile { path: dir.join(&name), name: name.to_string_lossy().into_owned(), bytes: bytes as u64, id: id as u64 });
+            }
+            if next == 0 {
+                break;
+            }
+            at += next as usize;
+        }
+    }
+}
+
 /// Rename a file on the same drive, also a running program; `to` must not exist. Back only when the disk has it, so a
 /// power cut right after it does not undo it.
 pub fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {

@@ -764,7 +764,7 @@ fn own_stretch(db: &Db, force: bool) {
     }
 }
 
-const BEFORE_IMPORT: &str = "data-before-import-";
+pub(crate) const BEFORE_IMPORT: &str = "data-before-import-";
 /// Backups made before an import that stay.
 pub const KEEP_BEFORE_IMPORT: usize = 3;
 

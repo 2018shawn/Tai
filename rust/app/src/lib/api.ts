@@ -402,6 +402,13 @@ export interface BackupStatus {
   dbBytes: number;
 }
 
+export type StorageKind = "icons" | "records" | "indexes" | "free" | "copies" | "backups" | "page" | "program" | "other";
+/** What Tai takes on the disk, largest first. */
+export interface StorageUsage {
+  total: number;
+  parts: { key: StorageKind; bytes: number }[];
+}
+
 /** The displays outside the window: the taskbar timer with its second line (this app, or all of today), the desktop
  *  panel; locked = clicks go through both. */
 export interface Live { Strip: boolean; ScreenLine: boolean; Panel: boolean; Locked: boolean }
@@ -1039,6 +1046,11 @@ export const api = {
   backupStatus: () => call<BackupStatus>("backup_status"),
   /** Works while the automatic one is off; needs a folder. */
   backupNow: () => call<BackupStatus>("backup_now"),
+  storageUsage: () => call<StorageUsage>("storage_usage"),
+  /** Changes no record. */
+  storageClean: () => call<{ usage: StorageUsage; freed: number }>("storage_clean"),
+  /** Deletes the copies of the database made before an import, a merge of apps and 换成系统分类. */
+  storageDropCopies: () => call<StorageUsage>("storage_drop_copies"),
 
   // ---- 导入数据 (components/LegacyImport.vue)
   legacyStatus: () => call<LegacyStatus>("legacy_status"),

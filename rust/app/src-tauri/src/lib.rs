@@ -23,6 +23,7 @@ mod logo;
 mod notify;
 mod page;
 mod sorting;
+mod storage;
 mod tray;
 mod update;
 mod update_job;
@@ -35,6 +36,7 @@ use std::sync::{Arc, OnceLock};
 
 use parking_lot::Mutex;
 use tai_core::i18n::tr;
+use tai_core::icon_files::stamp;
 use tai_core::session::State as TrackState;
 use tai_core::tracker::{Shared, Status, Tracker};
 use tai_core::webserver::WebServer;
@@ -439,7 +441,7 @@ fn icon_protocol(root: &Path, req: &Request<Vec<u8>>) -> Response<Cow<'static, [
 fn newest_sibling(path: &Path) -> Option<(std::path::PathBuf, Vec<u8>)> {
     let stem = path.file_stem()?.to_str()?;
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-    let base = stamp_base(stem)?;
+    let base = stamp(stem)?.0;
     let mut cands: Vec<(String, std::path::PathBuf)> = std::fs::read_dir(path.parent()?)
         .ok()?
         .flatten()
@@ -447,7 +449,7 @@ fn newest_sibling(path: &Path) -> Option<(std::path::PathBuf, Vec<u8>)> {
             let p = e.path();
             let s = p.file_stem()?.to_str()?.to_string();
             let same_ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").eq_ignore_ascii_case(ext);
-            (same_ext && stamp_base(&s) == Some(base) && p != path).then_some((s, p))
+            (same_ext && stamp(&s).is_some_and(|n| n.0 == base) && p != path).then_some((s, p))
         })
         .collect();
     cands.sort_by(|a, b| b.0.cmp(&a.0));
@@ -455,16 +457,6 @@ fn newest_sibling(path: &Path) -> Option<(std::path::PathBuf, Vec<u8>)> {
         let b = std::fs::read(&p).ok()?;
         (!b.is_empty()).then_some((p, b))
     })
-}
-
-/// `Linux202609` → `Linux` (a name followed by a 6-digit YYYYMM stamp); None without the stamp.
-fn stamp_base(stem: &str) -> Option<&str> {
-    let n = stem.len();
-    if n <= 6 || !stem.is_char_boundary(n - 6) {
-        return None;
-    }
-    let (base, tail) = stem.split_at(n - 6);
-    tail.bytes().all(|b| b.is_ascii_digit()).then_some(base)
 }
 
 fn percent_decode(s: &str) -> String {
@@ -847,6 +839,9 @@ pub fn run() {
             diagnostics::diagnostics_text,
             backup::backup_status,
             backup::backup_now,
+            storage::storage_usage,
+            storage::storage_clean,
+            storage::storage_drop_copies,
             legacy::legacy_status,
             legacy::legacy_scan,
             legacy::legacy_inspect,

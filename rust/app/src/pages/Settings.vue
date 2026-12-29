@@ -46,6 +46,7 @@ import BackgroundApps from "../components/settings/BackgroundApps.vue";
 import ReminderRules from "../components/settings/ReminderRules.vue";
 import RuleStats from "../components/settings/RuleStats.vue";
 import SortSection from "../components/settings/SortSection.vue";
+import StorageRow from "../components/settings/StorageRow.vue";
 import UsageHistory from "../components/settings/UsageHistory.vue";
 import RangeBars from "../components/settings/RangeBars.vue";
 import CardTrend from "../components/settings/CardTrend.vue";
@@ -1146,6 +1147,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
               :ranges="ranges"
             />
           </template>
+          <StorageRow />
           <SettingRow icon="download" :label="t('set.export')" :keywords="t('set.export.kw')">
             <template #description>
               <span class="tnum">{{ exportNote }}</span>
