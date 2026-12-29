@@ -198,9 +198,9 @@ export interface SortPlan {
   unknown: SortItem[];
 }
 /** 让 AI 判断, see tai-core `decide.rs`. */
-export type AiProvider = "openai" | "jev";
-/** The services with a key, and its last characters. */
-export interface AiStatus { provider: AiProvider; keys: Partial<Record<AiProvider, string>>; model: AiModel; offers: AiOffer[] }
+export type AiProvider = "openai" | "jev" | "custom";
+/** `keys`: the services that can be used, and the last characters of their key. `writer`: the one that says what something is and thinks of new categories. `own`: the user's own service. */
+export interface AiStatus { provider: AiProvider; keys: Partial<Record<AiProvider, string>>; writer: AiProvider | null; model: AiModel; offers: AiOffer[]; own: { url: string; model: string } | null }
 /** For what the name does not tell, and for new categories. `effort`: how long it thinks of these. */
 export interface AiModel { id: string; effort: "low" | "medium" | "high" }
 /** Dollars for a million tokens. */
@@ -1112,6 +1112,10 @@ export const api = {
   aiStatus: () => call<AiStatus>("ai_status"),
   /** Tries the key first. `use`: decide with this service from now on. */
   aiSaveKey: (provider: AiProvider, key: string, use: boolean) => call<AiStatus>("ai_save_key", { provider, key, switch: use }),
+  /** The user's own service. Tries it first. `key`: "" = the one that is kept for this address, or none. */
+  aiSaveOwn: (url: string, model: string, key: string, use: boolean) => call<AiStatus>("ai_save_own", { url, model, key, switch: use }),
+  /** The names of its models. */
+  aiOwnModels: (url: string, key: string) => call<string[]>("ai_own_models", { url, key }),
   aiRemoveKey: (provider: AiProvider) => call<AiStatus>("ai_remove_key", { provider }),
   aiUse: (provider: AiProvider) => call<AiStatus>("ai_use", { provider }),
   /** Finds a category for everything without one: `tai://ai`. Writes nothing. `answered` is not asked again.

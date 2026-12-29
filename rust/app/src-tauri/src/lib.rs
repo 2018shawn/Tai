@@ -811,6 +811,8 @@ pub fn run() {
             sorting::sort_undo,
             sorting::ai_status,
             sorting::ai_save_key,
+            sorting::ai_save_own,
+            sorting::ai_own_models,
             sorting::ai_remove_key,
             sorting::ai_use,
             sorting::ai_sort,
